@@ -3,8 +3,8 @@
 # Used by scripts/build-in-debian.
 FROM debian:12
 
-ARG RUST=1.100.0
-ARG NODE=26.8.1
+ARG RUST=1.100.1
+ARG NODE=26.15.1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl file git pkg-config xz-utils \
