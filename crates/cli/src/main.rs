@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use xkyhold_app::{LastBackup, Settings, Target, What, human};
+use xkyhold_app::{Settings, Target, What, human};
 use xkyhold_core::check::check;
 use xkyhold_core::crypto::{Credential, DEFAULT_ARGON2};
 use xkyhold_core::destination::Destination;
@@ -313,8 +313,7 @@ fn run(cli: &Cli) -> Result<()> {
             let snap = &done.snapshot;
             let s = &snap.stats;
             if configured {
-                settings.last_backup =
-                    Some(LastBackup { time: snap.time.clone(), files: s.files, bytes: s.bytes, skipped: s.skipped });
+                settings.last_backup = Some(done.last_backup());
                 settings.save()?;
             }
             println!(
@@ -335,6 +334,9 @@ fn run(cli: &Cli) -> Result<()> {
                 if count > 0 {
                     println!("  {count} {what}");
                 }
+            }
+            for path in &done.skipped_paths {
+                println!("    not read: {path}");
             }
             if let Some(e) = done.cleanup_error {
                 eprintln!("Old backups could not be removed this time ({e}); the new backup is safe.");

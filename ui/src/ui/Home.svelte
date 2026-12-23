@@ -15,6 +15,8 @@
   }
   const last = $derived(status.settings.last_backup)
   const working = $derived(app.job?.kind === 'backup')
+  const skipped = $derived(last?.skipped_paths ?? [])
+  let showSkipped = $state(false)
   const overdue = $derived(!!last && reminder(last.time, status.settings.remind_days).due)
   const where = $derived(
     status.settings.backup?.kind === 'drive'
@@ -99,11 +101,35 @@
       {last.skipped === 1
         ? t('1 file could not be read in the last backup.')
         : t('{n} files could not be read in the last backup.', { n: last.skipped })}
+      {#if skipped.length}
+        <button class="link" aria-expanded={showSkipped} onclick={() => (showSkipped = !showSkipped)}>
+          {showSkipped ? t('Hide list') : t('Show which')}
+        </button>
+      {/if}
     </p>
+    {#if showSkipped && skipped.length}
+      <ul class="skipped small muted">
+        {#each skipped as path (path)}<li>~/{path}</li>{/each}
+      </ul>
+      {#if last.skipped > skipped.length}
+        <p class="small muted">{t('And {n} more.', { n: last.skipped - skipped.length })}</p>
+      {/if}
+      <p class="small muted">
+        {t('Your user has no permission to open them, or they changed at that moment. The rest of the backup is complete. If you do not need them, leave their folder out in Settings.')}
+      </p>
+    {/if}
   {/if}
 {/if}
 
 <style>
+  .skipped {
+    max-height: 220px;
+    margin: 0;
+    padding-left: 18px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+
   .mark {
     width: 64px;
     height: 64px;

@@ -277,4 +277,9 @@ export const ptPT: Record<string, string> = {
   'Backup complete. The computer turns off in {n} seconds.': 'Cópia concluída. O computador desliga-se dentro de {n} segundos.',
   'Turn off now': 'Desligar já',
   'The computer could not be turned off. Your backup is complete; turn the computer off yourself.': 'Não foi possível desligar o computador. A tua cópia está concluída; desliga o computador tu mesmo.',
+  'Show which': 'Ver quais',
+  'Hide list': 'Esconder a lista',
+  'And {n} more.': 'E mais {n}.',
+  'Your user has no permission to open them, or they changed at that moment. The rest of the backup is complete. If you do not need them, leave their folder out in Settings.':
+    'O teu utilizador não tem permissão para os abrir, ou mudaram nesse momento. O resto da cópia está completo. Se não precisares deles, deixa a pasta de fora nas Definições.',
 }

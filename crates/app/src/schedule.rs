@@ -10,12 +10,11 @@
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use xkyhold_core::time::{iso, now_ms, parse_iso};
 use xkyhold_core::{Error, Result};
 
-use crate::{BackupDone, LastBackup, Settings, human, xdg};
+use crate::{BackupDone, Settings, host, human, xdg};
 
 pub const SERVICE: &str = "xkyhold-lx.service";
 pub const TIMER: &str = "xkyhold-lx.timer";
@@ -105,17 +104,28 @@ fn portuguese(s: &Settings) -> bool {
     }
 }
 
-/// A desktop notification. Missing `notify-send` only loses the message.
-fn notify(title: &str, body: &str) {
-    let shown = Command::new("notify-send").args(["--app-name=XkyHold-lx", title, body]).status();
-    if !shown.is_ok_and(|s| s.success()) {
-        crate::log(&format!("notification not shown: {title}: {body}"));
-    }
+/// A desktop notification; says whether it was shown. Missing `notify-send`
+/// only loses the message.
+fn notify(title: &str, body: &str) -> bool {
+    let out = host::command("notify-send").args(["--app-name=XkyHold-lx", title, body]).output();
+    let why = match out {
+        Ok(o) if o.status.success() => return true,
+        Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_owned(),
+        Err(e) => e.to_string(),
+    };
+    crate::log(&format!("notification not shown: {title}: {body} ({why})"));
+    false
 }
 
-fn remind(s: &Settings, now: i64) {
+/// Whole days since the last backup, to the nearest: a daily reminder comes
+/// after 23 hours, which is "1 day ago", not 0.
+fn days_ago(elapsed: i64) -> i64 {
+    ((elapsed + DAY / 2) / DAY).max(1)
+}
+
+fn remind(s: &Settings, now: i64) -> bool {
     let pt = portuguese(s);
-    let days = since(s.last_backup.as_ref().map(|l| l.time.as_str()), now).map(|l| l / DAY);
+    let days = since(s.last_backup.as_ref().map(|l| l.time.as_str()), now).map(days_ago);
     let body = match (days, pt) {
         (None, false) => "You have not made a backup yet. Open XkyHold-lx to make one.".to_owned(),
         (None, true) => "Ainda não fizeste nenhuma cópia de segurança. Abre o XkyHold-lx para fazer uma.".to_owned(),
@@ -129,7 +139,7 @@ fn remind(s: &Settings, now: i64) {
             )
         }
     };
-    notify(if pt { "Está na altura de fazer uma cópia" } else { "Time for a backup" }, &body);
+    notify(if pt { "Está na altura de fazer uma cópia" } else { "Time for a backup" }, &body)
 }
 
 fn plural(n: i64, one: &str, many: &str) -> String {
@@ -226,8 +236,7 @@ fn backup_now(s: &Settings) -> Result<BackupDone> {
         &mut |_| {},
         &mut || {},
     )?;
-    let st = &done.snapshot.stats;
-    let last = LastBackup { time: done.snapshot.time.clone(), files: st.files, bytes: st.bytes, skipped: st.skipped };
+    let last = done.last_backup();
     Settings::update(|s| {
         s.last_backup = Some(last);
         s.last_problem = None;
@@ -247,8 +256,9 @@ pub fn run_scheduled() -> Result<()> {
             // Right after setting up there is no backup yet, and the user is
             // about to make one: start counting instead of reminding now.
             let just_set_up = s.last_backup.is_none() && s.last_reminded.is_none();
-            if !just_set_up {
-                remind(&s, now);
+            // One that could not be shown is tried again at the next hour.
+            if !just_set_up && !remind(&s, now) {
+                return Ok(());
             }
             let stamp = iso(now);
             Settings::update(|s| {
@@ -337,9 +347,9 @@ pub fn unit_files(program: &Path) -> (String, String) {
 /// `systemctl --user`, with the home and config folder of the user's
 /// service manager, so links land where it looks for them.
 fn systemctl(args: &[&str]) -> Result<std::process::Output> {
-    let mut cmd = Command::new("systemctl");
+    let mut cmd = host::command("systemctl");
     cmd.arg("--user").args(args);
-    if let Ok(out) = Command::new("systemctl").args(["--user", "show-environment"]).output() {
+    if let Ok(out) = host::command("systemctl").args(["--user", "show-environment"]).output() {
         for line in String::from_utf8_lossy(&out.stdout).lines() {
             if let Some((k, v)) = line.split_once('=')
                 && (k == "HOME" || k == "XDG_CONFIG_HOME")
@@ -403,6 +413,7 @@ pub fn sync_units(s: &Settings) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::LastBackup;
     use crate::Target;
 
     fn settings(automatic: &str, last_hours_ago: Option<i64>, now: i64) -> Settings {
@@ -414,9 +425,26 @@ mod tests {
                 files: 1,
                 bytes: 1,
                 skipped: 0,
+                skipped_paths: vec![],
             }),
             ..Default::default()
         }
+    }
+
+    /// Needs a desktop. To repeat what an AppImage does, run it with `APPDIR`
+    /// and `LD_LIBRARY_PATH` pointing into a mounted one:
+    /// `cargo test -p xkyhold-app --lib -- --ignored shows_a_notification`.
+    #[test]
+    #[ignore]
+    fn shows_a_notification() {
+        assert!(notify("XkyHold-lx", "Test notification: nothing to do."));
+    }
+
+    #[test]
+    fn a_reminder_never_says_zero_days() {
+        assert_eq!(days_ago(23 * HOUR), 1, "a daily reminder comes after 23 hours");
+        assert_eq!(days_ago(30 * HOUR), 1);
+        assert_eq!(days_ago(3 * DAY - HOUR), 3);
     }
 
     #[test]

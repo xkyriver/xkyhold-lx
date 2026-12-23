@@ -21,6 +21,8 @@ export interface LastBackup {
   files: number
   bytes: number
   skipped: number
+  /** Which ones, relative to home; the first hundred, or none if unknown. */
+  skipped_paths?: string[]
 }
 
 export interface Settings {

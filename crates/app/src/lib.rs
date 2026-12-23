@@ -2,6 +2,7 @@
 //! the settings file, opening a backup (Google Drive or a local folder)
 //! with the keyring or a password, and running a backup end to end.
 
+pub mod host;
 pub mod power;
 pub mod scan;
 pub mod schedule;
@@ -265,6 +266,22 @@ pub struct BackupDone {
     pub forgotten: usize,
     /// A failure while removing old backups; the new backup is safe.
     pub cleanup_error: Option<Error>,
+    /// The first items that could not be read, relative to home.
+    pub skipped_paths: Vec<String>,
+}
+
+impl BackupDone {
+    /// What the settings keep about this backup.
+    pub fn last_backup(&self) -> LastBackup {
+        let st = &self.snapshot.stats;
+        LastBackup {
+            time: self.snapshot.time.clone(),
+            files: st.files,
+            bytes: st.bytes,
+            skipped: st.skipped,
+            skipped_paths: self.skipped_paths.clone(),
+        }
+    }
 }
 
 /// Backs up the home folder by `what`, under the repository lock, then
@@ -293,6 +310,7 @@ pub fn run_backup(
     // The repository counts uploads for as long as it is open.
     let sent_before = repo.uploaded_bytes;
     let mut lock = Lock::acquire(dest.clone(), LockKind::Backup, &device)?;
+    let mut skipped_paths = Vec::new();
     let result = (|| {
         repo.refresh_index()?;
         let parent = latest_of(repo, &device, &home)?;
@@ -301,10 +319,18 @@ pub fn run_backup(
         options.exclusions = exclusions;
         options.selection = selection;
         options.cancel = cancel;
-        backup(repo, &home, options, on_progress)
+        backup(repo, &home, options, &mut |p| {
+            if skipped_paths.len() != p.skipped_paths.len() {
+                skipped_paths.clone_from(&p.skipped_paths);
+            }
+            on_progress(p);
+        })
     })();
     lock.release();
     let snapshot = result?;
+    if !skipped_paths.is_empty() {
+        log(&format!("{} could not be read: {}", snapshot.stats.skipped, skipped_paths.join(" | ")));
+    }
     let uploaded = repo.uploaded_bytes - sent_before;
     let (forgotten, cleanup_error) = if keep_months == 0 {
         (0, None)
@@ -315,7 +341,7 @@ pub fn run_backup(
             Err(e) => (0, Some(e)),
         }
     };
-    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error })
+    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths })
 }
 
 /// Removes backups older than `keep_months` (always keeps the latest) and

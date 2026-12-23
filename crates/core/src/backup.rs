@@ -41,7 +41,13 @@ pub struct Progress {
     pub files_read: u64,
     /// Path being read, relative to the home folder.
     pub current: String,
+    /// The first [`SKIPPED_KEPT`] items counted in `skipped`, relative to the
+    /// home folder. For this computer only: the snapshot keeps the count.
+    pub skipped_paths: Vec<String>,
 }
+
+/// How many skipped items are named; the count goes on past it.
+pub const SKIPPED_KEPT: usize = 100;
 
 pub struct BackupOptions<'a> {
     pub device: String,
@@ -223,6 +229,14 @@ impl<D: Destination + 'static> Walker<'_, '_, D> {
         }
     }
 
+    /// Counts an item that could not be read, and remembers which.
+    fn skip(&mut self, rel: &[u8]) {
+        self.progress.skipped += 1;
+        if self.progress.skipped_paths.len() < SKIPPED_KEPT {
+            self.progress.skipped_paths.push(lossy(rel));
+        }
+    }
+
     fn report(&mut self) {
         (self.on_progress)(&self.progress);
     }
@@ -310,7 +324,7 @@ impl<D: Destination + 'static> Walker<'_, '_, D> {
                 Ok(st) => st,
                 Err(e) if required => return Err(self.read_error(&child_rel, e)),
                 Err(_) => {
-                    self.progress.skipped += 1;
+                    self.skip(&child_rel);
                     continue;
                 }
             };
@@ -329,13 +343,13 @@ impl<D: Destination + 'static> Walker<'_, '_, D> {
                         });
                     }
                     None => {
-                        self.progress.skipped += 1;
+                        self.skip(&child_rel);
                         continue;
                     }
                 },
                 FileType::Symlink => {
                     let Ok(target) = readlinkat(dir, cstring(&name).as_c_str(), Vec::new()) else {
-                        self.progress.skipped += 1;
+                        self.skip(&child_rel);
                         continue;
                     };
                     self.progress.symlinks += 1;
@@ -381,7 +395,7 @@ impl<D: Destination + 'static> Walker<'_, '_, D> {
             Ok(fd) => fd,
             Err(e) if sel.is_some() => return Err(self.read_error(rel, e)),
             Err(_) => {
-                self.progress.skipped += 1;
+                self.skip(rel);
                 return Ok(None);
             }
         };
@@ -397,7 +411,7 @@ impl<D: Destination + 'static> Walker<'_, '_, D> {
             Err(Error::Read { .. }) if sel.is_none() => {
                 // An unreadable folder inside the home folder is skipped and
                 // counted; anything else (destination, cancel) stops the backup.
-                self.progress.skipped += 1;
+                self.skip(rel);
                 return Ok(None);
             }
             Err(e) => return Err(e),
@@ -567,6 +581,8 @@ pub fn backup<D: Destination + 'static>(
             meta
         };
         walker.repo.flush()?;
+        // Final counts, and which items were skipped.
+        walker.report();
         let p = &walker.progress;
         let stats = Stats {
             files: p.files,

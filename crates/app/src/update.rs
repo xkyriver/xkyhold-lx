@@ -243,7 +243,7 @@ pub fn installed() -> Install {
     }
     let Ok(exe) = std::env::current_exe() else { return Install::Other };
     let owned_by = |tool: &str, arg: &str| {
-        std::process::Command::new(tool)
+        crate::host::command(tool)
             .arg(arg)
             .arg(&exe)
             .stdout(std::process::Stdio::null())

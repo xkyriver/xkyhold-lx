@@ -195,7 +195,7 @@ async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
         let account = xkyhold_app::google_sign_in_until(
             &mut |url| {
                 let _ = app.emit("signin-url", url);
-                if std::process::Command::new("xdg-open").arg(url).spawn().is_err() {
+                if xkyhold_app::host::command("xdg-open").arg(url).spawn().is_err() {
                     xkyhold_app::log("xdg-open failed; the window shows the sign-in address");
                 }
             },
@@ -307,6 +307,7 @@ fn adopt(state: &AppState, target: Target, session: Session, remember: bool) -> 
                 files: l.stats.files,
                 bytes: l.stats.bytes,
                 skipped: l.stats.skipped,
+                skipped_paths: vec![],
             });
             // Back to a backup this computer made: keep choosing as it did.
             if s.what == What::default()
@@ -479,12 +480,7 @@ async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
         )?;
         let st = &done.snapshot.stats;
         Settings::update(|s| {
-            s.last_backup = Some(LastBackup {
-                time: done.snapshot.time.clone(),
-                files: st.files,
-                bytes: st.bytes,
-                skipped: st.skipped,
-            });
+            s.last_backup = Some(done.last_backup());
             Ok(())
         })?;
         if let Some(e) = &done.cleanup_error {
@@ -892,7 +888,7 @@ async fn open_folder(path: String) -> Res<()> {
     if !Path::new(&path).is_dir() {
         return Err(ui("usage", "not a folder"));
     }
-    std::process::Command::new("xdg-open").arg(&path).spawn().map_err(Error::from)?;
+    xkyhold_app::host::command("xdg-open").arg(&path).spawn().map_err(Error::from)?;
     Ok(())
 }
 
@@ -981,24 +977,7 @@ fn update_restart(app: AppHandle) -> Res<()> {
     let (Install::AppImage { path } | Install::AppMan { path }) = install() else {
         return Err(ui("usage", "not an AppImage"));
     };
-    let mount = std::env::var("APPDIR").unwrap_or_default();
-    let mut cmd = std::process::Command::new(path);
-    cmd.env_clear();
-    for (key, value) in std::env::vars() {
-        if ["APPDIR", "APPIMAGE", "ARGV0", "OWD"].contains(&key.as_str()) {
-            continue;
-        }
-        if mount.is_empty() || !value.contains(&mount) {
-            cmd.env(&key, &value);
-        } else if value.contains(':') {
-            // A list such as PATH: keep the parts outside the mount.
-            let kept: Vec<&str> = value.split(':').filter(|p| !p.starts_with(&mount)).collect();
-            if !kept.is_empty() {
-                cmd.env(&key, kept.join(":"));
-            }
-        }
-    }
-    cmd.spawn().map_err(Error::from)?;
+    xkyhold_app::host::command(path).spawn().map_err(Error::from)?;
     app.state::<AppState>().cancel.store(true, Ordering::Relaxed);
     app.exit(0);
     Ok(())
@@ -1016,7 +995,7 @@ async fn open_release(url: String) -> Res<()> {
     if !url.starts_with(xkyhold_app::update::RELEASES) || url.contains(char::is_whitespace) {
         return Err(ui("usage", "not a release page"));
     }
-    std::process::Command::new("xdg-open").arg(&url).spawn().map_err(Error::from)?;
+    xkyhold_app::host::command("xdg-open").arg(&url).spawn().map_err(Error::from)?;
     Ok(())
 }
 

@@ -39,6 +39,10 @@ pub struct LastBackup {
     pub bytes: u64,
     #[serde(default)]
     pub skipped: u64,
+    /// Which ones, relative to home: the first hundred. Empty when the
+    /// backup was made elsewhere or by an older version.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_paths: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,7 +164,13 @@ mod tests {
             repo_id: Some("abc".into()),
             what: What { leave_out: vec!["Videos".into()], presets: vec!["node-modules".into()], ..Default::default() },
             keep_months: 6,
-            last_backup: Some(LastBackup { time: "2026-11-14T10:00:00.000Z".into(), files: 3, bytes: 9, skipped: 0 }),
+            last_backup: Some(LastBackup {
+                time: "2026-11-14T10:00:00.000Z".into(),
+                files: 3,
+                bytes: 9,
+                skipped: 1,
+                skipped_paths: vec!["a/b".into()],
+            }),
             ..Default::default()
         };
         let text = toml::to_string(&s).unwrap();
