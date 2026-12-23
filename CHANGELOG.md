@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.4 — 2026-12-23
+
+- When some files could not be read, Home now shows which ones. The list
+  stays on your computer.
+- Reminders and other notifications show again. In the AppImage they had
+  stopped appearing since 1.0.2, on systems with newer libraries.
+- A reminder that could not be shown is tried again the next hour, and no
+  longer says "0 days ago".
+
 ## 1.0.3 — 2026-11-26
 
 - New option: turn off the computer when the backup finishes. It applies to

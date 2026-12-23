@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.4" date="2026-12-23">
+      <description>
+        <p>Shows which files could not be read, and reminders appear again in the AppImage.</p>
+        <p xml:lang="pt-PT">Mostra que ficheiros não foi possível ler, e os lembretes voltam a aparecer no AppImage.</p>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-11-26">
       <description>
         <p>Can turn the computer off after a backup, and keeps it awake while a backup runs.</p>
