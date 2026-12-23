@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- After a backup, once a month, XkyHold-lx checks that every part of the
+  backup is there, and Home shows when it last did.
+- When a check finds damaged or missing data, the next backup now really
+  sends it again. Before, it could say all went well and still miss it.
+- Home warns when a folder has far fewer files than in the backup before,
+  and keeps old backups until you say it was you.
+- Every three months it asks whether you still know your password. If you
+  forgot it, you can set a new one while this computer opens the backup.
+- "Keep backups" never removes the latest backup of a computer, even when
+  several computers share one backup.
+- A backup renamed or moved to the trash in Google Drive is reported as not
+  found; an empty folder is no longer created in its place.
+- New suggestion: caches of other apps (Slack, VS Code, Discord…).
+
 ## 1.0.4 — 2026-12-23
 
 - When some files could not be read, Home now shows which ones. The list

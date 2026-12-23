@@ -15,16 +15,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use xkyhold_core::backup::{BackupOptions, Progress, backup};
-use xkyhold_core::crypto::Credential;
-use xkyhold_core::destination::Destination;
+use xkyhold_core::backup::{BackupOptions, IssueKind, Progress, backup};
+use xkyhold_core::check::{check, repair};
+use xkyhold_core::crypto::{Credential, DEFAULT_ARGON2, unlock};
+use xkyhold_core::destination::{Destination, Dir};
 use xkyhold_core::lock::{Lock, LockKind};
-use xkyhold_core::prune::{forget_older, prune};
+use xkyhold_core::losses::losses;
+use xkyhold_core::prune::{forget_older, prune, reachable};
 use xkyhold_core::repo::{Options, Repository};
 use xkyhold_core::restore::find;
 use xkyhold_core::rules::{Exclusions, PRESETS};
 use xkyhold_core::snapshot::Snapshot;
-use xkyhold_core::time::{now_iso, now_ms};
+use xkyhold_core::time::{now_iso, now_ms, parse_iso};
 use xkyhold_core::tree::{Entry, EntryKind};
 use xkyhold_core::{Error, Result};
 use xkyhold_dest_drive::{Client, Drive, DriveFolder, Http, RefreshingTokens, Ureq};
@@ -32,7 +34,7 @@ use xkyhold_dest_local::LocalFolder;
 use xkyhold_secrets::{MemorySecrets, SecretService, SecretStore, google_refresh, repo_key};
 use zeroize::Zeroizing;
 
-pub use settings::{LastBackup, Settings, Target, What};
+pub use settings::{LastBackup, LastCheck, Losses, LostPlace, Settings, Target, What};
 
 pub type Repo = Repository<Arc<dyn Destination>>;
 
@@ -150,14 +152,36 @@ fn session_secrets() -> &'static MemorySecrets {
 
 /// The destination of a backup, and its local path when it is a folder
 /// on this computer (left out of the backup when it lies inside home).
+/// Never creates anything: a backup that was renamed or moved to the trash
+/// in Google Drive is not found, instead of replaced by an empty folder.
 pub fn destination(
     target: &Target,
     settings: &Settings,
     limit_kb: Option<u64>,
 ) -> Result<(Arc<dyn Destination>, Option<PathBuf>)> {
+    reach(target, settings, limit_kb, false)
+}
+
+/// [`destination`] for a backup about to be created.
+pub fn new_destination(
+    target: &Target,
+    settings: &Settings,
+    limit_kb: Option<u64>,
+) -> Result<(Arc<dyn Destination>, Option<PathBuf>)> {
+    reach(target, settings, limit_kb, true)
+}
+
+fn reach(
+    target: &Target,
+    settings: &Settings,
+    limit_kb: Option<u64>,
+    create: bool,
+) -> Result<(Arc<dyn Destination>, Option<PathBuf>)> {
     match target {
         Target::Drive { name } => {
-            let folder = DriveFolder::open(drive_client(settings, limit_kb)?, name)?;
+            let drive = drive_client(settings, limit_kb)?;
+            let folder =
+                if create { DriveFolder::open(drive, name)? } else { DriveFolder::open_existing(drive, name)? };
             folder.warm()?;
             Ok((Arc::new(folder), None))
         }
@@ -268,6 +292,10 @@ pub struct BackupDone {
     pub cleanup_error: Option<Error>,
     /// The first items that could not be read, relative to home.
     pub skipped_paths: Vec<String>,
+    /// Folders that lost many files since the backup before.
+    pub losses: Option<Losses>,
+    /// The check made after this backup, if one was due: was all well?
+    pub check: Option<bool>,
 }
 
 impl BackupDone {
@@ -280,12 +308,81 @@ impl BackupDone {
             bytes: st.bytes,
             skipped: st.skipped,
             skipped_paths: self.skipped_paths.clone(),
+            losses: self.losses.clone(),
         }
     }
 }
 
-/// Backs up the home folder by `what`, under the repository lock, then
-/// removes backups older than `keep_months` (0 keeps everything).
+/// A check runs by itself after a backup when the last one is older.
+const CHECK_EVERY_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+/// Data the next backup can still bring back is missing.
+fn needs_repair(last: Option<&LastCheck>) -> bool {
+    last.is_some_and(|c| !c.ok && !c.newest_ok)
+}
+
+/// Is a check due? After one that failed always: the next backup repairs,
+/// and only a new check can say that it worked.
+fn check_due(last: Option<&LastCheck>, now: i64) -> bool {
+    needs_repair(last) || last.is_none_or(|c| parse_iso(&c.time).is_none_or(|t| now - t >= CHECK_EVERY_MS))
+}
+
+/// Keeps the result of a check, for the window to show.
+pub fn record_check(repo: &Repo, ok: bool, full: bool, newest_ok: bool) -> Result<()> {
+    Settings::update(|s| {
+        if s.repo_id.as_deref() == Some(&repo.config.repo_id) {
+            s.last_check = Some(LastCheck { time: now_iso(), ok, full, newest_ok });
+        }
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+/// After a check that failed: takes out of the index what is really lost,
+/// so that the backup about to run uploads it again. Damage that only a full
+/// check saw is looked for the same way where the destination keeps no
+/// checksums (a local folder).
+fn repair_lost(repo: &mut Repo, dest: Arc<dyn Destination>, full: bool, cancel: Option<&AtomicBool>) -> Result<()> {
+    let mut lock = Lock::acquire(dest.clone(), LockKind::Prune, &device())?;
+    let done = (|| {
+        repo.load_index()?;
+        let full = full && dest.list(Dir::Packs, true)?.iter().any(|p| p.sha256.is_none());
+        let report = check(repo, full, cancel, &mut |_| {})?;
+        repair(repo, &report)
+    })();
+    lock.release();
+    log(&format!("repaired the index: {} lost packs taken out", done?));
+    Ok(())
+}
+
+/// Is everything this snapshot needs in the index?
+fn whole(repo: &Repo, snapshot: &Snapshot) -> bool {
+    reachable(repo, std::slice::from_ref(snapshot)).is_ok_and(|ids| ids.iter().all(|id| repo.locate(id).is_some()))
+}
+
+fn losses_since(repo: &Repo, before: Option<&Snapshot>, now: &Snapshot) -> Option<Losses> {
+    let before = before?;
+    match losses(repo, before, now) {
+        Ok(found) if found.is_empty() => None,
+        Ok(found) => {
+            let places: Vec<_> = found.into_iter().map(|l| LostPlace { path: l.path, files: l.files }).collect();
+            let list: Vec<_> = places.iter().map(|p| format!("{} -{}", p.path, p.files)).collect();
+            log(&format!("far fewer files than in the backup of {}: {}", before.time, list.join(" | ")));
+            Some(Losses { before: before.time.clone(), places })
+        }
+        // The backup is safe; only the comparison is missing.
+        Err(e) => {
+            log(&format!("could not compare with the backup before: {e}"));
+            None
+        }
+    }
+}
+
+/// Backs up the home folder by `what`, under the repository lock. Before
+/// it, repairs what a failed check found; after it, compares with the
+/// backup before, checks the repository when that is due, and removes
+/// backups older than `keep_months` (0 keeps everything) unless something
+/// is wrong. `on_phase` hears "repair", "check" and "cleanup".
 #[allow(clippy::too_many_arguments)]
 pub fn run_backup(
     repo: &mut Repo,
@@ -295,7 +392,7 @@ pub fn run_backup(
     keep_months: u32,
     cancel: Option<&AtomicBool>,
     on_progress: &mut dyn FnMut(&Progress),
-    on_cleanup: &mut dyn FnMut(),
+    on_phase: &mut dyn FnMut(&'static str),
 ) -> Result<BackupDone> {
     let home = home()?;
     let exclusions = exclusions(&home, what, repo_path)?;
@@ -307,11 +404,32 @@ pub fn run_backup(
     // One backup at a time on this computer: the window, the timer, the CLI.
     let _here = schedule::LocalLock::take()?;
     let device = device();
+    // Checks are kept for this computer's own backup only.
+    let settings = Settings::load()?;
+    let ours = settings.repo_id.as_deref() == Some(&repo.config.repo_id);
+    let last_check = settings.last_check.filter(|_| ours);
+    let unseen = settings.last_backup.is_some_and(|b| ours && b.losses.is_some());
     // The repository counts uploads for as long as it is open.
     let sent_before = repo.uploaded_bytes;
+    let mut full_again = false;
+    if needs_repair(last_check.as_ref()) {
+        on_phase("repair");
+        let full = last_check.as_ref().is_some_and(|c| c.full);
+        match repair_lost(repo, dest.clone(), full, cancel) {
+            Err(Error::Aborted) => return Err(Error::Aborted),
+            // A backup now is still worth having; the check after it says
+            // whether something is missing.
+            Err(e) => {
+                log(&format!("could not repair before the backup: {e}"));
+                full_again = full;
+            }
+            Ok(()) => {}
+        }
+    }
     let mut lock = Lock::acquire(dest.clone(), LockKind::Backup, &device)?;
     let mut skipped_paths = Vec::new();
-    let result = (|| {
+    let mut seen_issues = 0;
+    let result: Result<_> = (|| {
         repo.refresh_index()?;
         let parent = latest_of(repo, &device, &home)?;
         let mut options = BackupOptions::new(device.clone(), now_iso());
@@ -319,29 +437,127 @@ pub fn run_backup(
         options.exclusions = exclusions;
         options.selection = selection;
         options.cancel = cancel;
-        backup(repo, &home, options, &mut |p| {
-            if skipped_paths.len() != p.skipped_paths.len() {
-                skipped_paths.clone_from(&p.skipped_paths);
+        let snapshot = backup(repo, &home, options, &mut |p| {
+            if seen_issues != p.issues.len() {
+                seen_issues = p.issues.len();
+                skipped_paths =
+                    p.issues.iter().filter(|i| i.kind == IssueKind::Unreadable).map(|i| i.path.clone()).collect();
             }
             on_progress(p);
-        })
+        })?;
+        Ok((snapshot, parent))
     })();
     lock.release();
-    let snapshot = result?;
+    let (snapshot, parent) = result?;
     if !skipped_paths.is_empty() {
         log(&format!("{} could not be read: {}", snapshot.stats.skipped, skipped_paths.join(" | ")));
     }
     let uploaded = repo.uploaded_bytes - sent_before;
-    let (forgotten, cleanup_error) = if keep_months == 0 {
+    let losses = losses_since(repo, parent.as_ref(), &snapshot);
+    let checked = if ours && check_due(last_check.as_ref(), now_ms()) {
+        on_phase("check");
+        match check(repo, full_again, cancel, &mut |_| {}) {
+            Ok(report) => {
+                let ok = report.ok();
+                let lost = report.missing_packs.len() + report.damaged_packs.len() + report.damaged_blobs;
+                let newest_ok = ok || (lost == 0 && whole(repo, &snapshot));
+                log(&format!("check after the backup: {}", if ok { "all well".into() } else { format!("{report:?}") }));
+                record_check(repo, ok, full_again, newest_ok)?;
+                Some(ok)
+            }
+            // Stopped, or the network went: it stays due.
+            Err(e) => {
+                log(&format!("check after the backup did not finish: {e}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    // Old backups are not removed while something is wrong with the new one,
+    // or before the person has seen that files went missing.
+    let (forgotten, cleanup_error) = if keep_months == 0 || checked == Some(false) || losses.is_some() || unseen {
         (0, None)
     } else {
-        on_cleanup();
+        on_phase("cleanup");
         match forget(repo, dest, repo_path, keep_months) {
             Ok(n) => (n, None),
             Err(e) => (0, Some(e)),
         }
     };
-    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths })
+    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths, losses, check: checked })
+}
+
+/// Keeps the backup just made as this computer's last one. Losses found by an
+/// earlier backup stay until the person has seen them: the next backup has
+/// nothing to compare them with.
+pub fn record_backup(done: &BackupDone) -> Result<()> {
+    Settings::update(|s| {
+        let mut last = done.last_backup();
+        if let Some(earlier) = s.last_backup.take().and_then(|b| b.losses) {
+            last.losses = Some(merge_losses(earlier, last.losses));
+        }
+        s.last_backup = Some(last);
+        s.last_problem = None;
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+fn merge_losses(mut earlier: Losses, new: Option<Losses>) -> Losses {
+    for place in new.map(|n| n.places).unwrap_or_default() {
+        match earlier.places.iter_mut().find(|p| p.path == place.path) {
+            Some(p) => p.files += place.files,
+            None => earlier.places.push(place),
+        }
+    }
+    earlier
+}
+
+/// The keyring opens the backup, so the password is asked for now and then:
+/// without it (or the recovery key) a lost computer takes the backup with it.
+const PASSWORD_EVERY_MS: i64 = 90 * 24 * 60 * 60 * 1000;
+const PASSWORD_LATER_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+
+/// Time to ask whether the person still knows the password?
+pub fn password_due(s: &Settings, now: i64) -> bool {
+    let older = |t: &Option<String>, than: i64| t.as_deref().and_then(parse_iso).is_none_or(|t| now - t >= than);
+    s.backup.is_some() && older(&s.password_confirmed, PASSWORD_EVERY_MS) && older(&s.password_later, PASSWORD_LATER_MS)
+}
+
+/// Is this the backup's password? Remembers that it was right.
+pub fn confirm_password(dest: &Arc<dyn Destination>, password: &str) -> Result<bool> {
+    let config = Repository::read_config(dest)?;
+    match unlock(&config, &Credential::Password(Zeroizing::new(password.to_owned()))) {
+        Ok(_) => {
+            password_known()?;
+            Ok(true)
+        }
+        Err(Error::WrongKey) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// The person has just typed the password, or chosen a new one.
+pub fn password_known() -> Result<()> {
+    Settings::update(|s| {
+        s.password_confirmed = Some(now_iso());
+        s.password_later = None;
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+/// Sets a new password from an open backup, for who forgot the old one but
+/// can still open it on this computer. The recovery key stays the same.
+pub fn reset_password(repo: &Repo, dest: &Arc<dyn Destination>, new: &str) -> Result<()> {
+    set_password(repo, dest, new)?;
+    password_known()
+}
+
+fn set_password(repo: &Repo, dest: &Arc<dyn Destination>, new: &str) -> Result<()> {
+    let credential = Credential::MasterKey(Zeroizing::new(repo.keys.master_key().to_vec()));
+    Repository::change_password(dest, &credential, new, DEFAULT_ARGON2)
 }
 
 /// Removes backups older than `keep_months` (always keeps the latest) and
@@ -470,6 +686,64 @@ pub fn path_bytes(path: &Path) -> &[u8] {
 mod tests {
     use super::*;
 
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn a_check_is_due_every_month_and_after_damage() {
+        let now = parse_iso("2026-12-31T00:00:00.000Z").unwrap();
+        let last = |time: &str, ok: bool, newest_ok: bool| LastCheck { time: time.into(), ok, full: false, newest_ok };
+        assert!(check_due(None, now));
+        assert!(!check_due(Some(&last("2026-12-30T00:00:00.000Z", true, true)), now));
+        assert!(check_due(Some(&last("2026-11-30T00:00:00.000Z", true, true)), now));
+        assert!(check_due(Some(&last("2026-12-30T00:00:00.000Z", false, false)), now));
+        // Only an older backup is damaged: nothing left to repair.
+        let old = last("2026-12-30T00:00:00.000Z", false, true);
+        assert!(!needs_repair(Some(&old)) && !check_due(Some(&old), now));
+    }
+
+    #[test]
+    fn asks_for_the_password_now_and_then() {
+        let now = parse_iso("2026-12-31T00:00:00.000Z").unwrap();
+        let at = |days: i64| Some(xkyhold_core::time::iso(now - days * DAY));
+        let s = |confirmed, later| Settings {
+            backup: Some(Target::Drive { name: "x".into() }),
+            password_confirmed: confirmed,
+            password_later: later,
+            ..Default::default()
+        };
+        assert!(!password_due(&Settings::default(), now), "no backup, no question");
+        assert!(password_due(&s(None, None), now));
+        assert!(!password_due(&s(at(30), None), now));
+        assert!(password_due(&s(at(91), None), now));
+        assert!(!password_due(&s(None, at(2)), now));
+        assert!(password_due(&s(None, at(8)), now));
+    }
+
+    #[test]
+    fn a_forgotten_password_can_be_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest: Arc<dyn Destination> = Arc::new(LocalFolder::new(dir.path()));
+        let fast = xkyhold_core::crypto::Argon2Params { memory_kib: 1024, iterations: 1, parallelism: 1 };
+        let (repo, recovery) =
+            Repository::create(dest.clone(), "old password", fast, now_iso(), Options::default()).unwrap();
+        set_password(&repo, &dest, "new password").unwrap();
+        let opens = |c: Credential| unlock(&Repository::read_config(&dest).unwrap(), &c).is_ok();
+        assert!(opens(Credential::Password("new password".to_owned().into())));
+        assert!(!opens(Credential::Password("old password".to_owned().into())));
+        assert!(opens(Credential::RecoveryKey(recovery.to_string().into())));
+    }
+
+    #[test]
+    fn unseen_losses_add_up() {
+        let l = |before: &str, places: &[(&str, u64)]| Losses {
+            before: before.into(),
+            places: places.iter().map(|(p, n)| LostPlace { path: (*p).into(), files: *n }).collect(),
+        };
+        let merged = merge_losses(l("1", &[("a", 100)]), Some(l("2", &[("a", 50), ("b", 200)])));
+        assert_eq!(merged, l("1", &[("a", 150), ("b", 200)]));
+        assert_eq!(merge_losses(l("1", &[("a", 100)]), None), l("1", &[("a", 100)]));
+    }
+
     #[test]
     fn inside_home_refuses_escapes() {
         let home = Path::new("/home/u");
@@ -496,12 +770,14 @@ mod tests {
         )
         .unwrap();
         let snap = Snapshot {
+            origin: None,
             format: Some(2),
             id: String::new(),
             time: String::new(),
             device: String::new(),
             home: None,
             roots: vec![xkyhold_core::snapshot::Root {
+                chosen: None,
                 name: "home".into(),
                 tree: String::new(),
                 source: None,

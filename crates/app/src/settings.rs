@@ -43,6 +43,38 @@ pub struct LastBackup {
     /// backup was made elsewhere or by an older version.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_paths: Vec<String>,
+    /// Folders with far fewer files than in the backup before, until the
+    /// person says it is all right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub losses: Option<Losses>,
+}
+
+/// What went missing since an earlier backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Losses {
+    /// The time of the backup that still has the files.
+    pub before: String,
+    pub places: Vec<LostPlace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LostPlace {
+    /// Relative to home.
+    pub path: String,
+    pub files: u64,
+}
+
+/// The last check of this backup, by hand or after a backup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LastCheck {
+    pub time: String,
+    pub ok: bool,
+    /// Every piece of data was downloaded, not only listed.
+    #[serde(default)]
+    pub full: bool,
+    /// The newest backup is whole, even if an older one is not.
+    #[serde(default)]
+    pub newest_ok: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +103,12 @@ pub struct Settings {
     /// once a day.
     pub last_reminded: Option<String>,
     pub last_problem: Option<String>,
+    pub last_check: Option<LastCheck>,
+    /// When the person last typed this backup's password and it was right.
+    /// The keyring opens the backup without it, so it is easy to forget.
+    pub password_confirmed: Option<String>,
+    /// "Not now" on being asked for it.
+    pub password_later: Option<String>,
     /// Look for a new version when the window opens, at most once a day
     /// (docs/UPDATES.md 4.2, decision U1: on by default).
     pub check_updates: bool,
@@ -98,6 +136,9 @@ impl Default for Settings {
             notify_success: false,
             last_reminded: None,
             last_problem: None,
+            last_check: None,
+            password_confirmed: None,
+            password_later: None,
             check_updates: true,
             update_checked: None,
             update_latest: None,
@@ -170,6 +211,10 @@ mod tests {
                 bytes: 9,
                 skipped: 1,
                 skipped_paths: vec!["a/b".into()],
+                losses: Some(Losses {
+                    before: "t".into(),
+                    places: vec![LostPlace { path: "Documents".into(), files: 150 }],
+                }),
             }),
             ..Default::default()
         };

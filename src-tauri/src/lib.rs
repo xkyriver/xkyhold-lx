@@ -121,6 +121,8 @@ struct Status {
     install: &'static str,
     /// This session may turn the computer off.
     can_power_off: bool,
+    /// Time to ask whether the person still knows the password.
+    password_due: bool,
 }
 
 static CAN_POWER_OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -154,6 +156,7 @@ async fn status(state: State<'_, AppState>) -> Res<Status> {
         version: env!("CARGO_PKG_VERSION"),
         home: xkyhold_app::home()?.display().to_string(),
         configured: settings.backup.is_some(),
+        password_due: open && remembered && xkyhold_app::password_due(&settings, xkyhold_core::time::now_ms()),
         settings,
         open,
         writable,
@@ -308,7 +311,11 @@ fn adopt(state: &AppState, target: Target, session: Session, remember: bool) -> 
                 bytes: l.stats.bytes,
                 skipped: l.stats.skipped,
                 skipped_paths: vec![],
+                losses: None,
             });
+            s.last_check = None;
+            s.password_confirmed = None;
+            s.password_later = None;
             // Back to a backup this computer made: keep choosing as it did.
             if s.what == What::default()
                 && let Some(l) = &latest
@@ -349,13 +356,14 @@ async fn create_backup(state: State<'_, AppState>, target: Target, password: Str
                 FolderState::Other => return Err(ui("not-empty", "this folder holds other files")),
             },
         }
-        let (dest, repo_path) = xkyhold_app::destination(&t, &settings, None)?;
+        let (dest, repo_path) = xkyhold_app::new_destination(&t, &settings, None)?;
         let (repo, recovery) =
             Repository::create(dest.clone(), &password, DEFAULT_ARGON2, now_iso(), xkyhold_app::cache_options())?;
         Ok((Session { repo, dest, repo_path }, recovery.to_string()))
     })
     .await?;
     adopt(&state, target, session, remember)?;
+    xkyhold_app::password_known()?;
     Ok(recovery)
 }
 
@@ -364,6 +372,7 @@ async fn create_backup(state: State<'_, AppState>, target: Target, password: Str
 #[tauri::command]
 async fn connect_backup(state: State<'_, AppState>, target: Target, secret: Secret, remember: bool) -> Res<bool> {
     let t = target.clone();
+    let typed_password = secret.password.is_some();
     let session = blocking(move || {
         let settings = Settings::load()?;
         let (dest, repo_path) = xkyhold_app::destination(&t, &settings, None)?;
@@ -373,6 +382,9 @@ async fn connect_backup(state: State<'_, AppState>, target: Target, secret: Secr
     .await?;
     let writable = session.repo.writable();
     adopt(&state, target, session, remember)?;
+    if typed_password {
+        xkyhold_app::password_known()?;
+    }
     Ok(writable)
 }
 
@@ -449,8 +461,9 @@ fn start_job(
         *state.job.lock().unwrap() = None;
         // Only a backup that went well turns the computer off; the choice is
         // for this backup only.
-        let shutdown =
-            xkyhold_app::power::off_after(state.shutdown_after.swap(false, Ordering::Relaxed), kind, result.is_ok());
+        // One whose check found damage does not count as gone well.
+        let well = result.as_ref().is_ok_and(|summary| summary["check"] != json!(false));
+        let shutdown = xkyhold_app::power::off_after(state.shutdown_after.swap(false, Ordering::Relaxed), kind, well);
         let done = match result {
             Ok(summary) => json!({ "kind": kind, "ok": true, "summary": summary, "shutdown": shutdown }),
             Err(e) => json!({ "kind": kind, "ok": false, "error": e }),
@@ -473,16 +486,13 @@ async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
             settings.keep_months,
             Some(cancel),
             &mut |p| progress.send("backup", p.files, p.bytes, &p.current),
-            &mut || {
-                let event = ProgressEvent { kind: "cleanup", files: 0, bytes: 0, current: String::new() };
+            &mut |phase| {
+                let event = ProgressEvent { kind: phase, files: 0, bytes: 0, current: String::new() };
                 let _ = app.emit("progress", event);
             },
         )?;
         let st = &done.snapshot.stats;
-        Settings::update(|s| {
-            s.last_backup = Some(done.last_backup());
-            Ok(())
-        })?;
+        xkyhold_app::record_backup(&done)?;
         if let Some(e) = &done.cleanup_error {
             xkyhold_app::log(&format!("removing old backups failed: {e}"));
         }
@@ -490,6 +500,7 @@ async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
             "files": st.files, "bytes": st.bytes, "skipped": st.skipped,
             "changed": st.changed, "mounts": st.mounts, "uploaded": done.uploaded,
             "forgotten": done.forgotten, "cleanup_failed": done.cleanup_error.is_some(),
+            "check": done.check, "losses": done.losses.is_some(),
         }))
     })
 }
@@ -706,6 +717,7 @@ async fn check_start(app: AppHandle, state: State<'_, AppState>, full: bool) -> 
     start_job(&app, &state, "check", move |s, cancel, progress| {
         let report =
             xkyhold_core::check::check(&s.repo, full, Some(cancel), &mut |n| progress.send("check", n as u64, 0, ""))?;
+        xkyhold_app::record_check(&s.repo, report.ok(), full, report.ok())?;
         Ok(json!({
             "ok": report.ok(), "packs": report.packs, "blobs": report.blobs_checked,
             "missing_packs": report.missing_packs.len(), "damaged_packs": report.damaged_packs.len(),
@@ -792,9 +804,52 @@ async fn change_password(state: State<'_, AppState>, secret: Secret, new_passwor
     };
     blocking(move || {
         Repository::change_password(&dest, &secret.credential()?, &new_password, DEFAULT_ARGON2)?;
-        Ok(())
+        Ok(xkyhold_app::password_known()?)
     })
     .await
+}
+
+/// "Do you still know your password?": false when this is not it.
+#[tauri::command]
+async fn confirm_password(state: State<'_, AppState>, password: String) -> Res<bool> {
+    let dest = {
+        let guard = state.session()?;
+        guard.as_ref().ok_or_else(|| ui("locked", "the backup is not open"))?.dest.clone()
+    };
+    blocking(move || Ok(xkyhold_app::confirm_password(&dest, &password)?)).await
+}
+
+/// A new password for who forgot it, while this computer still opens the
+/// backup. The recovery key stays the same.
+#[tauri::command]
+async fn reset_password(app: AppHandle, new_password: String) -> Res<()> {
+    blocking(move || {
+        let state = app.state::<AppState>();
+        let guard = state.session()?;
+        let session = guard.as_ref().ok_or_else(|| ui("locked", "the backup is not open"))?;
+        Ok(xkyhold_app::reset_password(&session.repo, &session.dest, &new_password)?)
+    })
+    .await
+}
+
+/// "Not now": asks again in a week.
+#[tauri::command]
+async fn password_later() -> Res<Settings> {
+    Ok(Settings::update(|s| {
+        s.password_later = Some(now_iso());
+        Ok(())
+    })?)
+}
+
+/// The person has seen which files went missing.
+#[tauri::command]
+async fn losses_seen() -> Res<Settings> {
+    Ok(Settings::update(|s| {
+        if let Some(b) = &mut s.last_backup {
+            b.losses = None;
+        }
+        Ok(())
+    })?)
 }
 
 #[tauri::command]
@@ -1039,6 +1094,10 @@ pub fn run() {
             check_start,
             save_settings,
             change_password,
+            confirm_password,
+            reset_password,
+            password_later,
+            losses_seen,
             set_remember,
             forget_computer,
             folders,

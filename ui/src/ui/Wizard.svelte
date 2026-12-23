@@ -6,7 +6,7 @@
   import type { FolderState, Target, What } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
   import { REMINDER_CHOICES } from '../lib/reminder'
-  import { app, cancelSignIn, explain, errorKind, refresh, saveSettings, signIn } from '../state/app.svelte'
+  import { MIN_PASSWORD, app, cancelSignIn, explain, errorKind, refresh, saveSettings, signIn } from '../state/app.svelte'
   import type { View } from '../state/app.svelte'
   import What_ from './What.svelte'
 
@@ -14,7 +14,6 @@
 
   type Step = 'where' | 'google' | 'choose' | 'folder' | 'what' | 'password' | 'recovery' | 'remind' | 'unlock'
   const NEW = '\u0000new'
-  const MIN_PASSWORD = 8
 
   const status = $derived(app.status!)
   let step = $state<Step>('where')

@@ -2,7 +2,8 @@
   import { formatBytes } from '../lib/format'
   import { fileCount, formatWhen, t } from '../lib/i18n.svelte'
   import { reminder } from '../lib/reminder'
-  import { app, backupNow, openBackup, stopJob } from '../state/app.svelte'
+  import { app, backupNow, checkText, lossesSeen, openBackup, stopJob } from '../state/app.svelte'
+  import PasswordCheck from './PasswordCheck.svelte'
   import ShutdownOption from './ShutdownOption.svelte'
   import Unlock from './Unlock.svelte'
 
@@ -16,6 +17,10 @@
   const last = $derived(status.settings.last_backup)
   const working = $derived(app.job?.kind === 'backup')
   const skipped = $derived(last?.skipped_paths ?? [])
+  const losses = $derived(last?.losses)
+  const check = $derived(status.settings.last_check)
+  // A new backup is there, but something about it needs the person.
+  const trouble = $derived(!!losses || (!!check && !check.ok && !check.newest_ok))
   let showSkipped = $state(false)
   const overdue = $derived(!!last && reminder(last.time, status.settings.remind_days).due)
   const where = $derived(
@@ -29,10 +34,10 @@
   <Unlock />
 {:else}
   <section class="card center stack">
-    <div class="mark" class:ok={!!last && !working && !overdue} class:due={overdue && !working} class:busy={working} aria-hidden="true">
+    <div class="mark" class:ok={!!last && !working && !overdue && !trouble} class:due={(overdue || trouble) && !working} class:busy={working} aria-hidden="true">
       {#if working}
         <span class="spinner"></span>
-      {:else if overdue}
+      {:else if overdue || trouble}
         !
       {:else if last}
         ✓
@@ -41,7 +46,16 @@
       {/if}
     </div>
 
-    {#if working && app.job?.cleaning}
+    {#if working && app.job?.phase === 'repair'}
+      <h1>{t('Repairing your backup…')}</h1>
+      <p class="small muted">{t('The last check found missing data. What this computer still has is sent again.')}</p>
+      <div><button class="btn" onclick={stopJob}>{t('Stop')}</button></div>
+    {:else if working && app.job?.phase === 'check'}
+      <h1>{t('Checking your backup…')}</h1>
+      <p class="small muted">{t('Your new backup is made. Once a month, XkyHold-lx makes sure that every part of it is there.')}</p>
+      <div><button class="btn" onclick={stopJob}>{t('Skip the check')}</button></div>
+      <ShutdownOption />
+    {:else if working && app.job?.phase === 'cleanup'}
       <h1>{t('Removing old backups…')}</h1>
       <p class="small muted">{t('Your new backup is already safe.')}</p>
     {:else if working && app.job}
@@ -60,6 +74,8 @@
         <h1>{t('Opening your backup…')}</h1>
       {:else if last && overdue}
         <h1>{t('Time for a backup')}</h1>
+      {:else if last && trouble}
+        <h1>{t('Your backup needs your attention')}</h1>
       {:else if last}
         <h1>{t('Your files are safe')}</h1>
       {:else}
@@ -70,6 +86,7 @@
         <p class="muted">
           {t('Last backup: {when}', { when: formatWhen(last.time) })}<br />
           {fileCount(last.files)} · {formatBytes(last.bytes)}
+          {#if check?.ok}<br />{t('Checked: {when}', { when: formatWhen(check.time) })}{/if}
         </p>
       {/if}
       {#if status.open && !status.writable}
@@ -95,6 +112,32 @@
       <p class="small muted">{where}</p>
     {/if}
   </section>
+
+  {#if check && !check.ok && !working}
+    <div class="banner warn" role="status"><span>{checkText(check)}</span></div>
+  {/if}
+
+  {#if losses && !working}
+    <section class="card stack" role="status">
+      <h2>{t('Files are missing from your home folder')}</h2>
+      <p class="muted">
+        {t('Compared with an earlier backup ({when}), these places have far fewer files:', { when: formatWhen(losses.before) })}
+      </p>
+      <ul class="skipped small">
+        {#each losses.places as place (place.path)}
+          <li>~/{place.path} <span class="muted">· {t('{n} fewer', { n: fileCount(place.files) })}</span></li>
+        {/each}
+      </ul>
+      <p class="small muted">
+        {t('If you deleted or moved them, all is well. If not, that backup still has them: choose it in Restore. Old backups are kept until you answer.')}
+      </p>
+      <div class="row end"><button class="btn" onclick={lossesSeen}>{t('It was me')}</button></div>
+    </section>
+  {/if}
+
+  {#if status.password_due && !working}
+    <PasswordCheck />
+  {/if}
 
   {#if last?.skipped && !working}
     <p class="small muted">

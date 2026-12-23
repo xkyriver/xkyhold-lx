@@ -62,15 +62,15 @@ Herdadas da XkyHold e mantidas: cifra no cliente e sem servidor; "apagar" no Dri
 Novo repositório `xkyhold-lx` (git ainda por iniciar nesta pasta). Workspace Cargo com a interface ao lado:
 
 ```
-crates/core/        motor: crypto, pack, repo, backup, restore, prune, lock, check; trait Destination. Sem UI, sem Tauri
-crates/dest-local/  destino em pasta local
-crates/dest-drive/  Google Drive API v3 + OAuth de app instalada
+crates/app/         o que a janela e o CLI partilham: definições, abrir e fazer a cópia, temporizador
 crates/cli/         binário `xkyhold-lx-cli` (init, backup, snapshots, ls, restore, check, forget, status)
 src-tauri/          binário `xkyhold-lx` (janela); comandos Tauri finos por cima do core
 ui/                 Svelte 5 + Vite + TypeScript: ecrãs, i18n, CSS
 docs/               PLAN.md (PT-PT), o resto em inglês
 packaging/          unidades systemd, .desktop, ícones, metainfo
 ```
+
+O motor (`xkyhold-core`, `xkyhold-dest-local`, `xkyhold-dest-drive`, `xkyhold-secrets`) está desde 23/12/2026 no repositório `xkyhold-engine`, partilhado com a XkyHold-wd e fixado por `rev` no `Cargo.toml`.
 
 Regras, como na XkyHold: o motor não depende da interface; a interface só fala com o motor por uma fronteira única (comandos e eventos Tauri); os erros atravessam-na como um `kind`; os testes usam um destino em memória ou uma pasta temporária, nunca o Drive real.
 
@@ -404,6 +404,16 @@ No repositório `xkyhold`, commit `935c1a3` (só local; o push e o deploy são d
   - **Ficheiros que não se conseguem ler:** o motor passa a dizer quais (os primeiros 100). Ficam nas definições deste computador e no registo, não no formato da cópia; o Início mostra-os em "Ver quais" e o CLI lista-os. Cópias feitas antes desta versão só têm o número.
   - **Lembretes que não apareciam (desde a 1.0.2):** dentro do AppImage, o `notify-send` do sistema herdava o `LD_LIBRARY_PATH` e carregava a GLib mais antiga que o AppImage leva (compilado em Debian 12): "symbol lookup error". Os programas do sistema (`notify-send`, `xdg-open`, `systemctl`, `dpkg`, `rpm`) passam a ser lançados por `xkyhold_app::host::command`, sem nada que aponte para a montagem do AppImage; o reinício depois de atualizar usa o mesmo. Um lembrete que não apareceu tenta de novo na hora seguinte, e o registo diz porquê. O texto já não diz "há 0 dias".
   - Visto: o erro repetido com as bibliotecas do AppImage 1.0.3 e a notificação da app a sair no mesmo ambiente; a lista numa janela de desenvolvimento, em pt-PT. Com `--scheduled`, numa casa temporária: o AppImage 1.0.3 repetiu o erro e o 1.0.4 mostrou o lembrete. Não visto: um lembrete do temporizador real com a 1.0.4 instalada. A página de privacidade diz que a lista de ficheiros não lidos fica no computador (site publicado a 23/12/2026, build `dca5b381566b`).
+- 23/12/2026: revisão crítica do projeto a pedido do proprietário; primeiro grupo, **segurança das cópias**, feito com o "Sim, começa" dele (por publicar):
+  - **Um só motor:** a lx deixa de ter motor próprio e usa o `xkyhold-engine` (`d3d35ef`). Nenhum teste existia só aqui, e os `golden` são iguais byte a byte.
+  - **Retenção:** a cópia mais recente de cada computador e pasta pessoal fica sempre (`FORMAT.md` 10.3). Antes, num repositório partilhado, podia apagar todas as cópias de um computador parado.
+  - **Verificação mensal** depois de uma cópia, com a data no Início. Se falhar, não apaga cópias antigas nem desliga o computador.
+  - **Reparação** (`FORMAT.md` 10.5), encontrada nesta revisão: o índice continuava a indicar os dados perdidos, e uma cópia nova dizia que correu bem sem os voltar a enviar. Agora, depois de uma verificação falhada, a cópia seguinte confirma o que falta, tira-o do índice e envia-o outra vez.
+  - **Quebra súbita de ficheiros:** aviso quando uma pasta visível perde pelo menos 100 ficheiros e metade do que tinha, ou a cópia perde 30 %. Fica no Início até "Fui eu", e até lá a retenção não apaga nada.
+  - **Palavra-passe:** pergunta de três em três meses se ainda a sabes; "Agora não" adia uma semana. Quem a esqueceu define uma nova enquanto o computador ainda abre a cópia; quem usar a sessão aberta também o pode fazer (a chave de recuperação continua a servir).
+  - **Drive:** abrir uma cópia que já não está lá dá erro, em vez de criar uma pasta vazia.
+  - **Caches de outras apps** (`app-caches`): sugestão nova, desligada por omissão.
+  - Visto numa janela de desenvolvimento, em pt-PT, com uma casa e uma cópia local temporárias: primeira cópia verificada, aviso dos 150 ficheiros em falta, palavra-passe errada e palavra-passe nova, estrago de packs, verificação falhada e reparação. Não visto: as notificações novas das cópias automáticas e uma verificação no Google Drive real.
 - **v1.0.1 publicada a 14/11/2026** (com o "Sim, publica 1.0.1" do proprietário): etiqueta `v1.0.1` em `4fa5bdb`, release https://github.com/xkyriver/xkyhold-lx/releases/tag/v1.0.1 com os três pacotes e o `SHA256SUMS`. No computador do proprietário, o XkyHold-lx é instalado e atualizado pelo AppMan (`~/Applications/xkyhold-lx`); `appman -u xkyhold-lx` passou para a 1.0.1 (o ficheiro confere com o `SHA256SUMS`) e o temporizador continua no mesmo caminho e corre bem.
 
 ## 8. Questões em aberto

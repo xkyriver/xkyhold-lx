@@ -26,9 +26,7 @@ computer before they leave it; nobody else, Google included, can read them.
 
 | Path | What |
 |---|---|
-| `crates/core` | Backup engine: crypto, packs, index, snapshots, backup, restore, prune, locks, check |
-| `crates/dest-local` | Destination in a local folder |
-| `crates/dest-drive` | Destination in Google Drive |
+| `crates/app` | What the window and the command line share: settings, opening and running a backup, timer |
 | `crates/cli` | `xkyhold-lx-cli` command line |
 | `src-tauri` | `xkyhold-lx` window (Tauri 2) |
 | `ui` | Interface (Svelte 5, Vite, TypeScript) |
@@ -36,7 +34,10 @@ computer before they leave it; nobody else, Google included, can read them.
 | `docs` | Plan (`PLAN.md`, in Portuguese) |
 
 The repository format is specified in `docs/FORMAT.md` of the XkyHold
-repository; this engine implements it.
+repository. The engine that implements it (crypto, packs, snapshots, backup,
+restore, check, destinations) is in
+[xkyhold-engine](https://github.com/xkyriver/xkyhold-engine), shared with the
+Windows app.
 
 ## Development
 

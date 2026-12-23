@@ -210,7 +210,6 @@ export const ptPT: Record<string, string> = {
   '{n} already there were left as they were.': '{n} que já lá estavam ficaram como estavam.',
   '{n} could not be restored here.': 'Não foi possível restaurar {n} aqui.',
   'Your backup is complete and intact: {n} pieces of data checked.': 'A tua cópia está completa e intacta: {n} blocos de dados verificados.',
-  'Part of this backup is damaged or missing. Make a new backup now so that your files are saved again.': 'Parte desta cópia de segurança está danificada ou em falta. Faz agora uma cópia nova para os ficheiros voltarem a ficar guardados.',
   'Node.js packages (node_modules)': 'Pacotes Node.js (node_modules)',
   'Rust build folders (target, next to Cargo.toml)': 'Pastas de compilação Rust (target, ao lado de Cargo.toml)',
   'Maven build folders (target, next to pom.xml)': 'Pastas de compilação Maven (target, ao lado de pom.xml)',
@@ -282,4 +281,44 @@ export const ptPT: Record<string, string> = {
   'And {n} more.': 'E mais {n}.',
   'Your user has no permission to open them, or they changed at that moment. The rest of the backup is complete. If you do not need them, leave their folder out in Settings.':
     'O teu utilizador não tem permissão para os abrir, ou mudaram nesse momento. O resto da cópia está completo. Se não precisares deles, deixa a pasta de fora nas Definições.',
+  'Checked: everything is there.': 'Verificada: está tudo lá.',
+  'XkyHold-lx also checks by itself after a backup, once a month.':
+    'O XkyHold-lx também verifica sozinho depois de uma cópia, uma vez por mês.',
+  'The latest backup of each computer always stays.': 'A cópia mais recente de cada computador fica sempre.',
+  'Caches of other apps (Slack, VS Code, Discord…)': 'Caches de outras apps (Slack, VS Code, Discord…)',
+  'Repairing your backup…': 'A reparar a tua cópia de segurança…',
+  'The last check found missing data. What this computer still has is sent again.':
+    'A última verificação encontrou dados em falta. O que este computador ainda tem é enviado outra vez.',
+  'Your new backup is made. Once a month, XkyHold-lx makes sure that every part of it is there.':
+    'A tua cópia nova está feita. Uma vez por mês, o XkyHold-lx confirma que está lá tudo.',
+  'Skip the check': 'Saltar a verificação',
+  'Checked: {when}': 'Verificada: {when}',
+  'Files are missing from your home folder': 'Faltam ficheiros na tua pasta pessoal',
+  'Compared with an earlier backup ({when}), these places have far fewer files:':
+    'Em comparação com uma cópia anterior ({when}), estes sítios têm muito menos ficheiros:',
+  '{n} fewer': 'menos {n}',
+  'If you deleted or moved them, all is well. If not, that backup still has them: choose it in Restore. Old backups are kept until you answer.':
+    'Se os apagaste ou mudaste de sítio, está tudo bem. Se não, essa cópia ainda os tem: escolhe-a em Restaurar. As cópias antigas ficam guardadas até responderes.',
+  'Your backup needs your attention': 'A tua cópia de segurança precisa da tua atenção',
+  'It was me': 'Fui eu',
+  'Full check: your backup is complete and intact.':
+    'Verificação completa: a tua cópia de segurança está completa e intacta.',
+  'Your backup is complete.': 'A tua cópia de segurança está completa.',
+  'Your latest backup is complete, but an older one lost data that this computer no longer has.':
+    'A tua cópia mais recente está completa, mas uma mais antiga perdeu dados que este computador já não tem.',
+  'Part of this backup is damaged or missing. Make a new backup now: it sends again everything this computer still has.':
+    'Parte desta cópia de segurança está danificada ou em falta. Faz agora uma cópia nova: envia outra vez tudo o que este computador ainda tem.',
+  'That is the right password. XkyHold-lx asks again in about three months.':
+    'É essa a palavra-passe. O XkyHold-lx volta a perguntar daqui a cerca de três meses.',
+  'Password changed. Your recovery key stays the same.':
+    'Palavra-passe alterada. A tua chave de recuperação continua a mesma.',
+  'Do you still know your password?': 'Ainda sabes a tua palavra-passe?',
+  'This computer opens your backup without asking. If you lose the computer, only the password or the recovery key opens it.':
+    'Este computador abre a tua cópia sem perguntar. Se ficares sem ele, só a palavra-passe ou a chave de recuperação a abrem.',
+  'This is not the password of your backup. Try again, or set a new one now, while this computer still opens it.':
+    'Esta não é a palavra-passe da tua cópia. Tenta outra vez, ou define já uma nova, enquanto este computador ainda a abre.',
+  'Confirm': 'Confirmar',
+  'Set a new password': 'Definir uma palavra-passe nova',
+  'Your backups stay as they are, and your recovery key stays the same.':
+    'As tuas cópias ficam como estão, e a tua chave de recuperação continua a mesma.',
 }

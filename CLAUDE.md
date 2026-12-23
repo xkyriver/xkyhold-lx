@@ -16,7 +16,8 @@ the code.
 - Encryption happens on the user's computer; destinations only see
   ciphertext. "Delete" in Drive is always "move to trash"; in a local
   folder it moves into the repository's `trash/`.
-- Never regenerate `golden` fixtures (`crates/core/tests/fixtures/`). They
+- Never regenerate `golden` fixtures (in `xkyhold-engine`,
+  `crates/core/tests/fixtures/`). They
   are byte-for-byte copies of XkyHold's; a failing golden test means the
   change is wrong.
 - Tests use temporary folders or the in-memory destination only. Backup
@@ -27,12 +28,15 @@ the code.
 
 ## Structure
 
-Cargo workspace: `crates/core` (engine, no UI, no Tauri), `crates/dest-local`,
-`crates/dest-drive`, `crates/cli`, `src-tauri` (thin Tauri commands over the
-core), `ui` (Svelte 5 + Vite + TypeScript). The UI reaches the engine only
-through Tauri commands and events; errors cross that boundary as a `kind`
-string (`xkyhold_core::Error::kind`). Storage sits behind the `Destination`
-trait.
+Cargo workspace: `crates/app` (settings, opening and running a backup,
+timer), `crates/cli`, `src-tauri` (thin Tauri commands), `ui` (Svelte 5 +
+Vite + TypeScript). The engine (`xkyhold-core`, `xkyhold-dest-local`,
+`xkyhold-dest-drive`, `xkyhold-secrets`) lives in the sibling repository
+`xkyhold-engine`, shared with XkyHold-wd, and is pinned by `rev` in
+`Cargo.toml`: change and push it there first, then move the `rev`. The UI
+reaches the engine only through Tauri commands and events; errors cross that
+boundary as a `kind` string (`xkyhold_core::Error::kind`). Storage sits
+behind the `Destination` trait.
 
 ## Development
 

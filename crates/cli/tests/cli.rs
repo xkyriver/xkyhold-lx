@@ -123,3 +123,78 @@ fn uses_the_configured_backup() {
     assert!(!run(&["ls", "latest"]).contains("Videos"));
     assert!(std::fs::read_to_string(&config).unwrap().contains("[last_backup]"));
 }
+
+/// A configured backup: checked after the first backup, repaired after a
+/// check that failed, and warning about files that disappeared.
+#[test]
+fn checks_repairs_and_notices_missing_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let repo = home.join("Backups/XkyHold/test");
+    std::fs::create_dir_all(home.join("Documents")).unwrap();
+    for i in 0..150 {
+        std::fs::write(home.join(format!("Documents/{i}")), format!("document {i}")).unwrap();
+    }
+    std::fs::write(home.join("keep"), vec![7u8; 5000]).unwrap();
+    cli(&home, &["init"]);
+    let config = std::fs::read_to_string(repo.join("config")).unwrap();
+    let id = config.split("\"repoId\"").nth(1).unwrap().split('"').nth(1).unwrap().to_owned();
+    let settings = home.join(".config/xkyhold-lx/config.toml");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(
+        &settings,
+        format!("repo_id = \"{id}\"\nkeep_months = 1\n[backup]\nkind = \"local\"\npath = \"{}\"\n", repo.display()),
+    )
+    .unwrap();
+    let run = |args: &[&str], ok: bool| {
+        let out = Command::new(env!("CARGO_BIN_EXE_xkyhold-lx-cli"))
+            .args(args)
+            .env("HOME", &home)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_CACHE_HOME")
+            .env_remove("XDG_STATE_HOME")
+            .env_remove("XKYHOLD_LX_REPO")
+            .env("XDG_RUNTIME_DIR", home.join(".cache"))
+            .env("XKYHOLD_LX_PASSWORD", "correct horse battery staple")
+            .output()
+            .unwrap();
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert_eq!(out.status.success(), ok, "{args:?}:\n{all}");
+        all
+    };
+    let saved = || std::fs::read_to_string(&settings).unwrap();
+
+    let first = run(&["backup"], true);
+    assert!(first.contains("Checked: the backup is complete"), "{first}");
+    assert!(saved().contains("[last_check]"), "{}", saved());
+    // Not again so soon.
+    let second = run(&["backup"], true);
+    assert!(!second.contains("Checked"), "{second}");
+
+    // The disk loses every pack: the check says so, the next backup repairs.
+    fn packs(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            if e.path().is_dir() { packs(&e.path(), found) } else { found.push(e.path()) }
+        }
+    }
+    let mut lost = Vec::new();
+    packs(&repo.join("packs"), &mut lost);
+    assert!(!lost.is_empty());
+    for pack in lost {
+        std::fs::remove_file(pack).unwrap();
+    }
+    run(&["check"], false);
+    let third = run(&["backup"], true);
+    assert!(third.contains("repairing") && third.contains("Checked"), "{third}");
+    run(&["restore", "latest", "Documents", "--to", home.join("back").to_str().unwrap()], true);
+    assert_eq!(std::fs::read(home.join("back/Documents/7")).unwrap(), b"document 7");
+    std::fs::remove_dir_all(home.join("back")).unwrap();
+
+    // Documents is emptied: said once, and kept until the window is told.
+    std::fs::remove_dir_all(home.join("Documents")).unwrap();
+    let fourth = run(&["backup"], true);
+    assert!(fourth.contains("Documents: 150 fewer files"), "{fourth}");
+    let fifth = run(&["backup"], true);
+    assert!(!fifth.contains("fewer files") && !fifth.contains("removing old"), "{fifth}");
+    assert!(saved().contains("path = \"Documents\""), "{}", saved());
+}

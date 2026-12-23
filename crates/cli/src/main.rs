@@ -282,7 +282,7 @@ fn run(cli: &Cli) -> Result<()> {
             );
         }
         Command::Backup { only, leave_out, presets, patterns, cross_mounts } => {
-            let mut settings = Settings::load()?;
+            let settings = Settings::load()?;
             let (target, configured) = target(cli, &settings)?;
             let (dest, repo_path) = xkyhold_app::destination(&target, &settings, cli.limit_upload)?;
             let mut repo = open_dest(cli, dest.clone())?;
@@ -308,13 +308,21 @@ fn run(cli: &Cli) -> Result<()> {
                 keep,
                 None,
                 &mut ticker(),
-                &mut || eprintln!("  removing old backups…"),
+                &mut |phase| {
+                    eprintln!(
+                        "  {}",
+                        match phase {
+                            "repair" => "repairing what the last check found…",
+                            "check" => "checking the backup…",
+                            _ => "removing old backups…",
+                        }
+                    )
+                },
             )?;
             let snap = &done.snapshot;
             let s = &snap.stats;
             if configured {
-                settings.last_backup = Some(done.last_backup());
-                settings.save()?;
+                xkyhold_app::record_backup(&done)?;
             }
             println!(
                 "Backup {} done in {} s: {} files ({}), {} sent.",
@@ -324,6 +332,16 @@ fn run(cli: &Cli) -> Result<()> {
                 human(s.bytes),
                 human(done.uploaded)
             );
+            for place in done.losses.iter().flat_map(|l| &l.places) {
+                println!("  {}: {} fewer files than in the backup before", place.path, place.files);
+            }
+            match done.check {
+                Some(true) => println!("  Checked: the backup is complete."),
+                Some(false) => {
+                    println!("  Checked: data is damaged or missing. The next backup sends again what it can.")
+                }
+                None => {}
+            }
             for (count, what) in [
                 (s.skipped, "could not be read and were skipped"),
                 (s.changed.unwrap_or(0), "changed while being read (stored as read)"),
@@ -367,7 +385,7 @@ fn run(cli: &Cli) -> Result<()> {
                         ("d", String::new(), "  (another disk, not backed up)".into())
                     }
                     EntryKind::Dir { .. } => ("d", String::new(), String::new()),
-                    EntryKind::Symlink { target } => {
+                    EntryKind::Symlink { target, .. } => {
                         ("l", String::new(), format!(" -> {}", String::from_utf8_lossy(target)))
                     }
                     EntryKind::Unknown(t) => ("?", String::new(), format!("  (unknown type {t})")),
@@ -422,6 +440,7 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Check { full } => {
             let repo = open(cli)?;
             let report = check(&repo, *full, None, &mut |_| {})?;
+            xkyhold_app::record_check(&repo, report.ok(), *full, report.ok())?;
             if report.ok() {
                 println!(
                     "The backup is complete: {} packs, {} pieces of data checked.",

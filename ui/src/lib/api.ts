@@ -23,6 +23,17 @@ export interface LastBackup {
   skipped: number
   /** Which ones, relative to home; the first hundred, or none if unknown. */
   skipped_paths?: string[]
+  /** Folders with far fewer files than the backup of `before`. */
+  losses?: { before: string; places: { path: string; files: number }[] }
+}
+
+/** The last check, by hand or after a backup. */
+export interface LastCheck {
+  time: string
+  ok: boolean
+  full: boolean
+  /** The newest backup is whole, even if an older one is not. */
+  newest_ok: boolean
 }
 
 export interface Settings {
@@ -35,6 +46,7 @@ export interface Settings {
   language: string | null
   theme: string
   last_backup: LastBackup | null
+  last_check: LastCheck | null
   automatic: 'off' | 'hourly' | 'daily' | 'weekly'
   notify_success: boolean
   check_updates: boolean
@@ -68,6 +80,7 @@ export interface Status {
   install: 'appimage' | 'appman' | 'deb' | 'rpm' | 'other'
   /** This session may turn the computer off. */
   can_power_off: boolean
+  password_due: boolean
 }
 
 export interface SnapInfo {
@@ -107,7 +120,7 @@ export interface UiError {
 }
 
 export interface ProgressEvent {
-  kind: 'backup' | 'cleanup' | 'restore' | 'check'
+  kind: 'backup' | 'repair' | 'cleanup' | 'restore' | 'check'
   files: number
   bytes: number
   current: string
@@ -162,6 +175,10 @@ export const api = {
   ) =>
     invoke<Settings>('save_settings', { patch }),
   changePassword: (secret: Secret, newPassword: string) => invoke<void>('change_password', { secret, newPassword }),
+  confirmPassword: (password: string) => invoke<boolean>('confirm_password', { password }),
+  resetPassword: (newPassword: string) => invoke<void>('reset_password', { newPassword }),
+  passwordLater: () => invoke<Settings>('password_later'),
+  lossesSeen: () => invoke<Settings>('losses_seen'),
   setRemember: (remember: boolean) => invoke<void>('set_remember', { remember }),
   forgetComputer: () => invoke<void>('forget_computer'),
   folders: (path: string) => invoke<FolderInfo[]>('folders', { path }),

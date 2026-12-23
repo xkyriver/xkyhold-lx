@@ -18,6 +18,7 @@
     'maven-target': 'Maven build folders (target, next to pom.xml)',
     'python-venv': 'Python environments (.venv)',
     'browser-caches': 'Browser caches',
+    'app-caches': 'Caches of other apps (Slack, VS Code, Discord…)',
     'flatpak-caches': 'Flatpak app caches',
     containers: 'Container images',
     steam: 'Steam games',

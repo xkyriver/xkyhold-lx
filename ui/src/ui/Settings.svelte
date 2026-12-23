@@ -3,11 +3,10 @@
   import type { Settings } from '../lib/api'
   import { formatWhen, LANGUAGES, t } from '../lib/i18n.svelte'
   import { KEEP_CHOICES, REMINDER_CHOICES } from '../lib/reminder'
-  import { app, checkBackup, explain, lookForUpdate, refresh, saveSettings, signIn, stopJob } from '../state/app.svelte'
+  import { MIN_PASSWORD, app, checkBackup, checkText, explain, lookForUpdate, refresh, saveSettings, signIn, stopJob } from '../state/app.svelte'
   import UpdateNotice from './UpdateNotice.svelte'
   import What from './What.svelte'
 
-  const MIN_PASSWORD = 8
 
   let changing = $state(false)
   let useRecoveryKey = $state(false)
@@ -139,6 +138,7 @@
       {target?.kind === 'drive'
         ? t('Older backups are removed after each new backup. They stay in the Google Drive trash for 30 days.')
         : t('Older backups are removed after each new backup. They stay in the backup’s trash folder for 30 days.')}
+      {t('The latest backup of each computer always stays.')}
     </p>
   </div>
 </section>
@@ -157,9 +157,10 @@
       <button class="link small" onclick={stopJob}>{t('Stop')}</button>
     {/if}
   </div>
-  {#if app.lastCheck && app.job?.kind !== 'check'}
-    <div class="banner {app.lastCheck.ok ? 'ok' : 'warn'}" role="status">
-      <span>{formatWhen(app.lastCheck.time)}: {app.lastCheck.text}</span>
+  <p class="small muted">{t('XkyHold-lx also checks by itself after a backup, once a month.')}</p>
+  {#if s.last_check && app.job?.kind !== 'check'}
+    <div class="banner {s.last_check.ok ? 'ok' : 'warn'}" role="status">
+      <span>{formatWhen(s.last_check.time)}: {checkText(s.last_check)}</span>
     </div>
   {/if}
 </section>

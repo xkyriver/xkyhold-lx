@@ -5248,6 +5248,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
+name = "windows-native-keyring-store"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "063426e76fdec7438d56bb777f67e318a84a25c707b07e575cb8b78e10c028f8"
+dependencies = [
+ "byteorder",
+ "keyring-core",
+ "regex",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "windows-numerics"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5571,7 +5584,8 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-core"
-version = "1.0.4"
+version = "0.1.0"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=d3d35ef#d3d35efd030ba3499c75f845c87611d7374bba75"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -5585,33 +5599,32 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
- "tempfile",
  "thiserror 2.0.21",
  "unicode-normalization",
  "uzers",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
 [[package]]
 name = "xkyhold-dest-drive"
-version = "1.0.4"
+version = "0.1.0"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=d3d35ef#d3d35efd030ba3499c75f845c87611d7374bba75"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
  "serde",
  "serde_json",
  "sha2 0.11.1",
- "tempfile",
  "ureq",
  "xkyhold-core",
- "zeroize",
 ]
 
 [[package]]
 name = "xkyhold-dest-local"
-version = "1.0.4"
+version = "0.1.0"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=d3d35ef#d3d35efd030ba3499c75f845c87611d7374bba75"
 dependencies = [
- "tempfile",
  "xkyhold-core",
 ]
 
@@ -5646,9 +5659,11 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-secrets"
-version = "1.0.4"
+version = "0.1.0"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=d3d35ef#d3d35efd030ba3499c75f845c87611d7374bba75"
 dependencies = [
  "keyring-core",
+ "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
 ]
 

@@ -2,18 +2,22 @@
 // the banners. Screens read `app` and call the functions below.
 
 import { api, on } from '../lib/api'
-import type { Available, JobDone, Secret, Settings, Status, UiError } from '../lib/api'
+import type { Available, JobDone, LastCheck, Secret, Settings, Status, UiError } from '../lib/api'
 import { formatBytes } from '../lib/format'
 import { applyLanguage, fileCount, t } from '../lib/i18n.svelte'
 
 export type View = 'home' | 'restore' | 'settings'
+
+/** The shortest password a backup accepts. */
+export const MIN_PASSWORD = 8
 
 export interface Job {
   kind: 'backup' | 'restore' | 'check'
   files: number
   bytes: number
   current: string
-  cleaning: boolean
+  /** What a backup does before or after copying files. */
+  phase: 'repair' | 'check' | 'cleanup' | null
 }
 
 export const app = $state({
@@ -38,7 +42,6 @@ export const app = $state({
   /** Bumped after each backup, restore or check, for screens to reload. */
   generation: 0,
   /** The result of the last check, also shown next to the Check buttons. */
-  lastCheck: null as { ok: boolean; text: string; time: string } | null,
   /** A newer version to offer (docs/UPDATES.md 4.3). */
   update: null as Available | null,
   /** An update being installed: download progress, then ready to restart. */
@@ -138,7 +141,7 @@ export async function refresh(): Promise<Status> {
   applyLanguage(status.settings.language)
   applyTheme(status.settings.theme)
   if (status.job && !app.job) {
-    app.job = { kind: status.job as Job['kind'], files: 0, bytes: 0, current: '', cleaning: false }
+    app.job = { kind: status.job as Job['kind'], files: 0, bytes: 0, current: '', phase: null }
   }
   return status
 }
@@ -197,7 +200,7 @@ export async function saveSettings(patch: Parameters<typeof api.saveSettings>[0]
 }
 
 function startJob(kind: Job['kind']): void {
-  app.job = { kind, files: 0, bytes: 0, current: '', cleaning: false }
+  app.job = { kind, files: 0, bytes: 0, current: '', phase: null }
   app.error = null
   app.notice = null
   app.noticeFolder = null
@@ -290,7 +293,6 @@ function finished(done: JobDone): void {
   if (app.closing) void api.closeNow()
   if (!done.ok) {
     fail(done.error)
-    if (done.kind === 'check') app.lastCheck = { ok: false, text: app.error ?? '', time: new Date().toISOString() }
     void refresh()
     return
   }
@@ -307,6 +309,7 @@ function finished(done: JobDone): void {
     if (num(s.forgotten) === 1) parts.push(t('1 old backup removed.'))
     else if (num(s.forgotten) > 1) parts.push(t('{n} old backups removed.', { n: num(s.forgotten) }))
     if (s.cleanup_failed) parts.push(t('Old backups could not be removed this time; they will be next time.'))
+    if (s.check === true) parts.push(t('Checked: everything is there.'))
     app.notice = parts.join(' ')
     app.reminderDismissed = false
   } else if (done.kind === 'restore') {
@@ -318,10 +321,8 @@ function finished(done: JobDone): void {
     app.noticeFolder = typeof s.folder === 'string' ? s.folder : null
   } else if (s.ok) {
     app.notice = t('Your backup is complete and intact: {n} pieces of data checked.', { n: num(s.blobs).toLocaleString() })
-    app.lastCheck = { ok: true, text: app.notice, time: new Date().toISOString() }
   } else {
-    app.error = t('Part of this backup is damaged or missing. Make a new backup now so that your files are saved again.')
-    app.lastCheck = { ok: false, text: app.error, time: new Date().toISOString() }
+    app.error = t('Part of this backup is damaged or missing. Make a new backup now: it sends again everything this computer still has.')
   }
   void refresh()
 }
@@ -382,7 +383,7 @@ export async function restartAfterUpdate(): Promise<void> {
 export async function start(): Promise<void> {
   await on.progress((p) => {
     if (!app.job) return
-    if (p.kind === 'cleanup') app.job.cleaning = true
+    if (app.job.kind === 'backup' && p.kind !== 'backup') app.job.phase = p.kind as Job['phase']
     else Object.assign(app.job, { files: p.files, bytes: p.bytes, current: p.current })
   })
   await on.jobDone(finished)
@@ -400,4 +401,22 @@ export async function start(): Promise<void> {
   setInterval(() => {
     if (!app.job) void refresh().catch(() => {})
   }, 20_000)
+}
+
+/** What the last check found, in words. */
+export function checkText(check: LastCheck): string {
+  if (check.ok) return check.full ? t('Full check: your backup is complete and intact.') : t('Your backup is complete.')
+  if (check.newest_ok)
+    return t('Your latest backup is complete, but an older one lost data that this computer no longer has.')
+  return t('Part of this backup is damaged or missing. Make a new backup now: it sends again everything this computer still has.')
+}
+
+/** The person knows why those files are gone. */
+export async function lossesSeen(): Promise<void> {
+  try {
+    const saved = await api.lossesSeen()
+    if (app.status) app.status.settings = saved
+  } catch (err) {
+    fail(err)
+  }
 }

@@ -199,7 +199,29 @@ fn report_done(done: &BackupDone, s: &Settings) {
     let st = &done.snapshot.stats;
     let pt = portuguese(s);
     crate::log(&format!("automatic backup done: {} files, {} sent", st.files, done.uploaded));
-    if st.skipped > 0 {
+    // What is wrong first: one message for each backup.
+    if done.check == Some(false) {
+        let body = if pt {
+            "Uma verificação encontrou dados danificados ou em falta. Abre o XkyHold-lx para veres o que fazer."
+        } else {
+            "A check found damaged or missing data. Open XkyHold-lx to see what to do."
+        };
+        notify(if pt { "A tua cópia de segurança tem um problema" } else { "Your backup has a problem" }, body);
+    } else if let Some(losses) = &done.losses {
+        let names: Vec<_> = losses.places.iter().map(|p| p.path.as_str()).collect();
+        let body = if pt {
+            format!(
+                "Muito menos ficheiros do que na cópia anterior: {}. Abre o XkyHold-lx para veres.",
+                names.join(", ")
+            )
+        } else {
+            format!("Far fewer files than in the backup before: {}. Open XkyHold-lx to see.", names.join(", "))
+        };
+        notify(
+            if pt { "Faltam ficheiros na tua pasta pessoal" } else { "Files are missing from your home folder" },
+            &body,
+        );
+    } else if st.skipped > 0 {
         let body = if pt {
             format!(
                 "Não foi possível ler {} e ficaram fora desta cópia.",
@@ -234,14 +256,9 @@ fn backup_now(s: &Settings) -> Result<BackupDone> {
         s.keep_months,
         None,
         &mut |_| {},
-        &mut || {},
+        &mut |_| {},
     )?;
-    let last = done.last_backup();
-    Settings::update(|s| {
-        s.last_backup = Some(last);
-        s.last_problem = None;
-        Ok(())
-    })?;
+    crate::record_backup(&done)?;
     Ok(done)
 }
 
@@ -426,6 +443,7 @@ mod tests {
                 bytes: 1,
                 skipped: 0,
                 skipped_paths: vec![],
+                losses: None,
             }),
             ..Default::default()
         }
