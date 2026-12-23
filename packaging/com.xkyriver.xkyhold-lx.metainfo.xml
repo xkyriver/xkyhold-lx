@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.5" date="2026-12-23">
+      <description>
+        <p>Checks the backup once a month and repairs what is missing, and warns when files disappear.</p>
+        <p xml:lang="pt-PT">Verifica a cópia uma vez por mês e repara o que falta, e avisa quando desaparecem ficheiros.</p>
+      </description>
+    </release>
     <release version="1.0.4" date="2026-12-23">
       <description>
         <p>Shows which files could not be read, and reminders appear again in the AppImage.</p>

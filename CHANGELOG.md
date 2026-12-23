@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.5 — 2026-12-23
 
 - After a backup, once a month, XkyHold-lx checks that every part of the
   backup is there, and Home shows when it last did.
