@@ -124,19 +124,11 @@ fn uses_the_configured_backup() {
     assert!(std::fs::read_to_string(&config).unwrap().contains("[last_backup]"));
 }
 
-/// A configured backup: checked after the first backup, repaired after a
-/// check that failed, and warning about files that disappeared.
-#[test]
-fn checks_repairs_and_notices_missing_files() {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().join("home");
+/// Makes `home/Backups/XkyHold/test` this home's configured backup, and
+/// returns a way to run the command on it, expecting success or failure.
+fn configured(home: &Path) -> impl Fn(&[&str], bool) -> String {
     let repo = home.join("Backups/XkyHold/test");
-    std::fs::create_dir_all(home.join("Documents")).unwrap();
-    for i in 0..150 {
-        std::fs::write(home.join(format!("Documents/{i}")), format!("document {i}")).unwrap();
-    }
-    std::fs::write(home.join("keep"), vec![7u8; 5000]).unwrap();
-    cli(&home, &["init"]);
+    cli(home, &["init"]);
     let config = std::fs::read_to_string(repo.join("config")).unwrap();
     let id = config.split("\"repoId\"").nth(1).unwrap().split('"').nth(1).unwrap().to_owned();
     let settings = home.join(".config/xkyhold-lx/config.toml");
@@ -146,7 +138,8 @@ fn checks_repairs_and_notices_missing_files() {
         format!("repo_id = \"{id}\"\nkeep_months = 1\n[backup]\nkind = \"local\"\npath = \"{}\"\n", repo.display()),
     )
     .unwrap();
-    let run = |args: &[&str], ok: bool| {
+    let home = home.to_owned();
+    move |args: &[&str], ok: bool| {
         let out = Command::new(env!("CARGO_BIN_EXE_xkyhold-lx-cli"))
             .args(args)
             .env("HOME", &home)
@@ -161,7 +154,29 @@ fn checks_repairs_and_notices_missing_files() {
         let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert_eq!(out.status.success(), ok, "{args:?}:\n{all}");
         all
-    };
+    }
+}
+
+fn packs(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        if e.path().is_dir() { packs(&e.path(), found) } else { found.push(e.path()) }
+    }
+}
+
+/// A configured backup: checked after the first backup, repaired after a
+/// check that failed, and warning about files that disappeared.
+#[test]
+fn checks_repairs_and_notices_missing_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let repo = home.join("Backups/XkyHold/test");
+    std::fs::create_dir_all(home.join("Documents")).unwrap();
+    for i in 0..150 {
+        std::fs::write(home.join(format!("Documents/{i}")), format!("document {i}")).unwrap();
+    }
+    std::fs::write(home.join("keep"), vec![7u8; 5000]).unwrap();
+    let run = configured(&home);
+    let settings = home.join(".config/xkyhold-lx/config.toml");
     let saved = || std::fs::read_to_string(&settings).unwrap();
 
     let first = run(&["backup"], true);
@@ -172,11 +187,6 @@ fn checks_repairs_and_notices_missing_files() {
     assert!(!second.contains("Checked"), "{second}");
 
     // The disk loses every pack: the check says so, the next backup repairs.
-    fn packs(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
-        for e in std::fs::read_dir(dir).unwrap().flatten() {
-            if e.path().is_dir() { packs(&e.path(), found) } else { found.push(e.path()) }
-        }
-    }
     let mut lost = Vec::new();
     packs(&repo.join("packs"), &mut lost);
     assert!(!lost.is_empty());
@@ -190,6 +200,12 @@ fn checks_repairs_and_notices_missing_files() {
     assert_eq!(std::fs::read(home.join("back/Documents/7")).unwrap(), b"document 7");
     std::fs::remove_dir_all(home.join("back")).unwrap();
 
+    // Older backups lost what changed since; the newest is whole, so a check
+    // says so and there is nothing left to repair.
+    run(&["check"], false);
+    assert!(saved().contains("newest_ok = true"), "{}", saved());
+    assert!(!run(&["backup"], true).contains("repairing"));
+
     // Documents is emptied: said once, and kept until the window is told.
     std::fs::remove_dir_all(home.join("Documents")).unwrap();
     let fourth = run(&["backup"], true);
@@ -197,4 +213,47 @@ fn checks_repairs_and_notices_missing_files() {
     let fifth = run(&["backup"], true);
     assert!(!fifth.contains("fewer files") && !fifth.contains("removing old"), "{fifth}");
     assert!(saved().contains("path = \"Documents\""), "{}", saved());
+}
+
+#[test]
+fn repairs_a_damaged_pack() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    let repo = home.join("Backups/XkyHold/test");
+    std::fs::create_dir_all(&home).unwrap();
+    let run = configured(&home);
+    // One pack is damaged. In the largest (file data) only a full check sees
+    // it, and a quick one that goes well must not hide it; in the smallest
+    // (folder lists) a quick check fails without knowing which pack it is.
+    let mut seed = 1u32;
+    let noise = |_| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    };
+    std::fs::write(home.join("noise"), (0..300_000).map(noise).collect::<Vec<u8>>()).unwrap();
+    run(&["backup"], true);
+    for largest in [true, false] {
+        let mut all = Vec::new();
+        packs(&repo.join("packs"), &mut all);
+        all.sort_by_key(|p| std::fs::metadata(p).unwrap().len());
+        let pack = if largest { all.pop().unwrap() } else { all.remove(0) };
+        let mut data = std::fs::read(&pack).unwrap();
+        let middle = data.len() / 2;
+        data[middle] ^= 1;
+        std::fs::write(&pack, data).unwrap();
+        if largest {
+            run(&["check", "--full"], false);
+            run(&["check"], true);
+        } else {
+            std::fs::remove_dir_all(home.join(".cache/xkyhold-lx")).unwrap();
+            run(&["check"], false);
+        }
+        let repaired = run(&["backup"], true);
+        assert!(repaired.contains("repairing"), "{repaired}");
+        assert!(!pack.exists(), "the damaged pack is out of the way");
+        std::fs::remove_dir_all(home.join("back")).ok();
+        run(&["restore", "latest", "noise", "--to", home.join("back").to_str().unwrap()], true);
+        assert_eq!(std::fs::read(home.join("back/noise")).unwrap(), std::fs::read(home.join("noise")).unwrap());
+        std::fs::remove_dir_all(home.join("back")).unwrap();
+    }
 }

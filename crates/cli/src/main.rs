@@ -440,7 +440,7 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Check { full } => {
             let repo = open(cli)?;
             let report = check(&repo, *full, None, &mut |_| {})?;
-            xkyhold_app::record_check(&repo, report.ok(), *full, report.ok())?;
+            xkyhold_app::record_check(&repo, &report, *full)?;
             if report.ok() {
                 println!(
                     "The backup is complete: {} packs, {} pieces of data checked.",

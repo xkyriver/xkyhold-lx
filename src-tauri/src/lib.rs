@@ -717,7 +717,7 @@ async fn check_start(app: AppHandle, state: State<'_, AppState>, full: bool) -> 
     start_job(&app, &state, "check", move |s, cancel, progress| {
         let report =
             xkyhold_core::check::check(&s.repo, full, Some(cancel), &mut |n| progress.send("check", n as u64, 0, ""))?;
-        xkyhold_app::record_check(&s.repo, report.ok(), full, report.ok())?;
+        xkyhold_app::record_check(&s.repo, &report, full)?;
         Ok(json!({
             "ok": report.ok(), "packs": report.packs, "blobs": report.blobs_checked,
             "missing_packs": report.missing_packs.len(), "damaged_packs": report.damaged_packs.len(),

@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use xkyhold_core::backup::{BackupOptions, IssueKind, Progress, backup};
-use xkyhold_core::check::{check, repair};
+use xkyhold_core::check::{CheckReport, check, repair};
 use xkyhold_core::crypto::{Credential, DEFAULT_ARGON2, unlock};
 use xkyhold_core::destination::{Destination, Dir};
 use xkyhold_core::lock::{Lock, LockKind};
@@ -327,8 +327,20 @@ fn check_due(last: Option<&LastCheck>, now: i64) -> bool {
     needs_repair(last) || last.is_none_or(|c| parse_iso(&c.time).is_none_or(|t| now - t >= CHECK_EVERY_MS))
 }
 
-/// Keeps the result of a check, for the window to show.
-pub fn record_check(repo: &Repo, ok: bool, full: bool, newest_ok: bool) -> Result<()> {
+/// Keeps the result of a check the person asked for. A quick check that went
+/// well does not clear damage only a full one can see (a local folder keeps no
+/// checksums): that stays until the next backup repairs it.
+pub fn record_check(repo: &Repo, report: &CheckReport, full: bool) -> Result<()> {
+    let ok = report.ok();
+    let damaged = Settings::load()?.last_check.is_some_and(|c| c.full && needs_repair(Some(&c)));
+    if ok && !full && damaged {
+        return Ok(());
+    }
+    let newest_ok = ok || (!damaged && newest_whole(repo, report, latest_of_this_computer(repo)?.as_ref()));
+    save_check(repo, ok, full || damaged, newest_ok)
+}
+
+fn save_check(repo: &Repo, ok: bool, full: bool, newest_ok: bool) -> Result<()> {
     Settings::update(|s| {
         if s.repo_id.as_deref() == Some(&repo.config.repo_id) {
             s.last_check = Some(LastCheck { time: now_iso(), ok, full, newest_ok });
@@ -339,15 +351,18 @@ pub fn record_check(repo: &Repo, ok: bool, full: bool, newest_ok: bool) -> Resul
 }
 
 /// After a check that failed: takes out of the index what is really lost,
-/// so that the backup about to run uploads it again. Damage that only a full
-/// check saw is looked for the same way where the destination keeps no
-/// checksums (a local folder).
+/// so that the backup about to run uploads it again. Where the destination
+/// keeps no checksums (a local folder), damage is found by reading it all.
 fn repair_lost(repo: &mut Repo, dest: Arc<dyn Destination>, full: bool, cancel: Option<&AtomicBool>) -> Result<()> {
     let mut lock = Lock::acquire(dest.clone(), LockKind::Prune, &device())?;
     let done = (|| {
         repo.load_index()?;
-        let full = full && dest.list(Dir::Packs, true)?.iter().any(|p| p.sha256.is_none());
-        let report = check(repo, full, cancel, &mut |_| {})?;
+        let mut report = check(repo, false, cancel, &mut |_| {})?;
+        // Something cannot be read, but no pack is known to be at fault.
+        let unexplained = !report.ok() && report.missing_packs.is_empty() && report.damaged_packs.is_empty();
+        if (full || unexplained) && dest.list(Dir::Packs, false)?.iter().any(|p| p.sha256.is_none()) {
+            report = check(repo, true, cancel, &mut |_| {})?;
+        }
         repair(repo, &report)
     })();
     lock.release();
@@ -355,8 +370,11 @@ fn repair_lost(repo: &mut Repo, dest: Arc<dyn Destination>, full: bool, cancel: 
     Ok(())
 }
 
-/// Is everything this snapshot needs in the index?
-fn whole(repo: &Repo, snapshot: &Snapshot) -> bool {
+/// After a check that failed: is the newest backup complete all the same,
+/// because only older ones need what is gone?
+fn newest_whole(repo: &Repo, report: &CheckReport, newest: Option<&Snapshot>) -> bool {
+    let lost = report.missing_packs.len() + report.damaged_packs.len() + report.damaged_blobs;
+    let Some(snapshot) = newest.filter(|_| lost == 0) else { return false };
     reachable(repo, std::slice::from_ref(snapshot)).is_ok_and(|ids| ids.iter().all(|id| repo.locate(id).is_some()))
 }
 
@@ -459,10 +477,9 @@ pub fn run_backup(
         match check(repo, full_again, cancel, &mut |_| {}) {
             Ok(report) => {
                 let ok = report.ok();
-                let lost = report.missing_packs.len() + report.damaged_packs.len() + report.damaged_blobs;
-                let newest_ok = ok || (lost == 0 && whole(repo, &snapshot));
+                let newest_ok = ok || newest_whole(repo, &report, Some(&snapshot));
                 log(&format!("check after the backup: {}", if ok { "all well".into() } else { format!("{report:?}") }));
-                record_check(repo, ok, full_again, newest_ok)?;
+                save_check(repo, ok, full_again, newest_ok)?;
                 Some(ok)
             }
             // Stopped, or the network went: it stays due.
