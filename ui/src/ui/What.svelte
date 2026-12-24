@@ -59,7 +59,9 @@
     patternText = what.patterns.join('\n')
   })
 
-  let choosingOnly = $state(false)
+  // Stays on when the last chosen folder is taken off: ask for another, not
+  // quietly go back to the whole home folder.
+  let choosingOnly = $state(untrack(() => what.only.length > 0))
   const only = $derived(what.only.length > 0 || choosingOnly)
   const cloud = $derived(top.filter((f) => f.cloud && !what.leave_out.includes(f.name)))
 
@@ -189,7 +191,7 @@
   <dl class="summary small">
     {#if only}
       <dt>{t('In the backup')}</dt>
-      <dd>{what.only.length === 0 ? t('No folders chosen yet.') : what.only.join(', ')}</dd>
+      <dd>{what.only.length === 0 ? t('Choose at least one folder. Until you do, the whole home folder is saved.') : what.only.join(', ')}</dd>
     {/if}
     <dt>{t('Left out')}</dt>
     <dd>

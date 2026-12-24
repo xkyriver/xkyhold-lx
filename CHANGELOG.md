@@ -7,6 +7,8 @@
   and keeps the old backups that may still have them.
 - When none of the chosen folders is there, no backup is made and the app
   says why. Before, it made an empty one.
+- "What to save" stays on "Only some folders" when the last one is taken off,
+  and says that the whole home folder is saved until you choose another.
 
 ## 1.0.8 — 2026-12-24
 

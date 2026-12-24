@@ -201,6 +201,15 @@ fn report_problem(e: &Error, s: &Settings, now: i64) {
     });
 }
 
+/// Hourly backups would say the same every hour: missing folders are told
+/// when one is new, or when the backup before is most of a day old. `s` is
+/// from before this backup.
+fn missing_is_news(missing: &[String], s: &Settings, now: i64) -> bool {
+    let Some(last) = &s.last_backup else { return !missing.is_empty() };
+    let long_ago = since(Some(&last.time), now).is_none_or(|t| t >= 20 * HOUR);
+    missing.iter().any(|p| long_ago || !last.missing.contains(p))
+}
+
 fn report_done(done: &BackupDone, s: &Settings) {
     let st = &done.snapshot.stats;
     let pt = portuguese(s);
@@ -213,7 +222,7 @@ fn report_done(done: &BackupDone, s: &Settings) {
             "A check found damaged or missing data. Open XkyHold-lx to see what to do."
         };
         notify(if pt { "A tua cópia de segurança tem um problema" } else { "Your backup has a problem" }, body);
-    } else if !done.missing.is_empty() {
+    } else if missing_is_news(&done.missing, s, now_ms()) {
         let names = done.missing.join(", ");
         let body = if pt {
             format!(
@@ -483,6 +492,22 @@ mod tests {
         assert_eq!(days_ago(23 * HOUR), 1, "a daily reminder comes after 23 hours");
         assert_eq!(days_ago(30 * HOUR), 1);
         assert_eq!(days_ago(3 * DAY - HOUR), 3);
+    }
+
+    #[test]
+    fn missing_folders_are_not_told_every_hour() {
+        let now = parse_iso("2026-11-14T12:00:00.000Z").unwrap();
+        let photos = ["Photos".to_string()];
+        let after = |hours, missing: &[String]| {
+            let mut s = settings("hourly", Some(hours), now);
+            s.last_backup.as_mut().unwrap().missing = missing.to_vec();
+            s
+        };
+        assert!(missing_is_news(&photos, &settings("hourly", None, now), now));
+        assert!(missing_is_news(&photos, &after(1, &[]), now));
+        assert!(!missing_is_news(&photos, &after(1, &photos), now));
+        assert!(missing_is_news(&photos, &after(24, &photos), now));
+        assert!(!missing_is_news(&[], &after(24, &photos), now));
     }
 
     #[test]

@@ -21,7 +21,8 @@ export const ptPT: Record<string, string> = {
   'Open {name}': 'Abrir {name}',
   'Files already in earlier backups stay there until those backups are removed.': 'Os ficheiros que já estão em cópias anteriores ficam lá até essas cópias serem removidas.',
   Done: 'Concluído',
-  'No folders chosen yet.': 'Ainda não escolheste nenhuma pasta.',
+  'Choose at least one folder. Until you do, the whole home folder is saved.':
+    'Escolhe pelo menos uma pasta. Até lá, é guardada a pasta pessoal inteira.',
   'A backup with this name already exists. Choose another name.': 'Já existe uma cópia de segurança com este nome. Escolhe outro nome.',
   Never: 'Nunca',
   'Every day': 'Todos os dias',
