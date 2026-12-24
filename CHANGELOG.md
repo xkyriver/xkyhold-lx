@@ -9,6 +9,8 @@
   suggestions, and the list of folders shows the ones a suggestion leaves
   out.
 - Suggestions this computer has nothing for are folded away.
+- Repairing a backup no longer forgets data that is also stored in a
+  second place, as happens when two computers back up at the same time.
 
 ## 1.0.5 — 2026-12-23
 
