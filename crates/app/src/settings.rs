@@ -43,6 +43,9 @@ pub struct LastBackup {
     /// backup was made elsewhere or by an older version.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_paths: Vec<String>,
+    /// Chosen items that were not there, relative to home.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
     /// Folders with far fewer files than in the backup before, until the
     /// person says it is all right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +214,7 @@ mod tests {
                 bytes: 9,
                 skipped: 1,
                 skipped_paths: vec!["a/b".into()],
+                missing: vec!["Photos".into()],
                 losses: Some(Losses {
                     before: "t".into(),
                     places: vec![LostPlace { path: "Documents".into(), files: 150 }],

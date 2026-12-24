@@ -4,10 +4,11 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
-fn cli(home: &Path, args: &[&str]) -> Output {
+fn command(home: &Path, args: &[&str]) -> Command {
     // The local backup lock; caches are always left out of backups.
     std::fs::create_dir_all(home.join(".cache")).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_xkyhold-lx-cli"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_xkyhold-lx-cli"));
+    command
         .args(args)
         .current_dir(home)
         .env("HOME", home)
@@ -17,9 +18,12 @@ fn cli(home: &Path, args: &[&str]) -> Output {
         .env_remove("XDG_STATE_HOME")
         .env("XDG_RUNTIME_DIR", home.join(".cache"))
         .env("XKYHOLD_LX_REPO", home.join("Backups/XkyHold/test"))
-        .env("XKYHOLD_LX_PASSWORD", "correct horse battery staple")
-        .output()
-        .unwrap();
+        .env("XKYHOLD_LX_PASSWORD", "correct horse battery staple");
+    command
+}
+
+fn cli(home: &Path, args: &[&str]) -> Output {
+    let out = command(home, args).output().unwrap();
     assert!(
         out.status.success(),
         "{args:?} failed:\n{}{}",
@@ -256,4 +260,33 @@ fn repairs_a_damaged_pack() {
         assert_eq!(std::fs::read(home.join("back/noise")).unwrap(), std::fs::read(home.join("noise")).unwrap());
         std::fs::remove_dir_all(home.join("back")).unwrap();
     }
+}
+
+/// A chosen folder that is gone is said, never passed over; with none left
+/// there is no backup, and the old ones stay.
+#[test]
+fn a_chosen_folder_that_is_gone_is_said() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    for file in ["Documents/a", "Photos/b", "Real/in/c"] {
+        std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+        std::fs::write(home.join(file), file).unwrap();
+    }
+    // Links are never followed, so nothing chosen through one is saved.
+    std::os::unix::fs::symlink("Real", home.join("Link")).unwrap();
+    cli(&home, &["init"]);
+    let all = ["backup", "--only", "Documents", "--only", "Photos"];
+    assert!(!text(&cli(&home, &all)).contains("not there"));
+
+    std::fs::rename(home.join("Photos"), home.join("Pictures")).unwrap();
+    let said = text(&cli(&home, &[&all[..], &["--only", "Link/in"]].concat()));
+    assert!(said.contains("not there, so not saved: Photos") && said.contains("not saved: Link/in"), "{said}");
+    assert!(!said.contains("not saved: Documents"), "{said}");
+    assert!(text(&cli(&home, &["ls", "latest"])).contains("Documents"));
+
+    let before = text(&cli(&home, &["snapshots"]));
+    let out = command(&home, &["backup", "--only", "Photos", "--only", "Documents/a/x"]).output().unwrap();
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && error.contains("none of the chosen folders"), "{error}");
+    assert_eq!(text(&cli(&home, &["snapshots"])), before, "no empty backup");
 }

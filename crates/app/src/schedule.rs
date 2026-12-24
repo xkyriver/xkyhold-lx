@@ -155,6 +155,12 @@ fn problem_text(e: &Error, pt: bool) -> &'static str {
         (Error::Usage(m), true) if m == NEEDS_KEY => {
             "O XkyHold-lx precisa de guardar a chave da cópia neste computador. Nas Definições, assinala «Abrir esta cópia neste computador sem a palavra-passe»."
         }
+        (Error::Usage(m), false) if m == crate::NO_CHOSEN => {
+            "None of the folders you chose to save is there any more. In Settings, choose again what to save."
+        }
+        (Error::Usage(m), true) if m == crate::NO_CHOSEN => {
+            "Nenhuma das pastas que escolheste guardar existe. Nas Definições, volta a escolher o que guardar."
+        }
         (Error::Session(_), false) => "Your Google session expired. Open XkyHold-lx and sign in again.",
         (Error::Session(_), true) => "A tua sessão Google expirou. Abre o XkyHold-lx e entra de novo.",
         (Error::Io(_) | Error::NotFound(_), false) => {
@@ -207,6 +213,19 @@ fn report_done(done: &BackupDone, s: &Settings) {
             "A check found damaged or missing data. Open XkyHold-lx to see what to do."
         };
         notify(if pt { "A tua cópia de segurança tem um problema" } else { "Your backup has a problem" }, body);
+    } else if !done.missing.is_empty() {
+        let names = done.missing.join(", ");
+        let body = if pt {
+            format!(
+                "Não estão na tua pasta pessoal, por isso não foram guardadas: {names}. Abre o XkyHold-lx para veres."
+            )
+        } else {
+            format!("Not in your home folder, so not saved: {names}. Open XkyHold-lx to see.")
+        };
+        notify(
+            if pt { "Faltam pastas que escolheste guardar" } else { "Folders you chose to save are missing" },
+            &body,
+        );
     } else if let Some(losses) = &done.losses {
         let names: Vec<_> = losses.places.iter().map(|p| p.path.as_str()).collect();
         let body = if pt {
@@ -443,6 +462,7 @@ mod tests {
                 bytes: 1,
                 skipped: 0,
                 skipped_paths: vec![],
+                missing: vec![],
                 losses: None,
             }),
             ..Default::default()

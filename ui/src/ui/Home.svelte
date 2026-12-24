@@ -18,9 +18,11 @@
   const working = $derived(app.job?.kind === 'backup')
   const skipped = $derived(last?.skipped_paths ?? [])
   const losses = $derived(last?.losses)
+  // Answered by choosing again: what is no longer chosen is not missing.
+  const missing = $derived((last?.missing ?? []).filter((p) => status.settings.what.only.includes(p)))
   const check = $derived(status.settings.last_check)
   // A new backup is there, but something about it needs the person.
-  const trouble = $derived(!!losses || (!!check && !check.ok && !check.newest_ok))
+  const trouble = $derived(!!losses || missing.length > 0 || (!!check && !check.ok && !check.newest_ok))
   let showSkipped = $state(false)
   const overdue = $derived(!!last && reminder(last.time, status.settings.remind_days).due)
   const where = $derived(
@@ -115,6 +117,20 @@
 
   {#if check && !check.ok && !working}
     <div class="banner warn" role="status"><span>{checkText(check)}</span></div>
+  {/if}
+
+  {#if missing.length > 0 && !working}
+    <section class="card stack" role="status">
+      <h2>{t('Folders you chose to save are missing')}</h2>
+      <p class="muted">{t('They were not there at the last backup, so they are not in it:')}</p>
+      <ul class="skipped small">
+        {#each missing as path (path)}<li>~/{path}</li>{/each}
+      </ul>
+      <p class="small muted">
+        {t('If you renamed or moved them, choose them again. If you deleted them, take them off the list. Earlier backups that have them are kept until then.')}
+      </p>
+      <div class="row end"><button class="btn" onclick={() => (app.view = 'settings')}>{t('Choose what to save')}</button></div>
+    </section>
   {/if}
 
   {#if losses && !working}

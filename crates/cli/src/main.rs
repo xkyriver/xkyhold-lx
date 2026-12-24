@@ -332,6 +332,9 @@ fn run(cli: &Cli) -> Result<()> {
                 human(s.bytes),
                 human(done.uploaded)
             );
+            for path in &done.missing {
+                println!("  not there, so not saved: {path}");
+            }
             for place in done.losses.iter().flat_map(|l| &l.places) {
                 println!("  {}: {} fewer files than in the backup before", place.path, place.files);
             }

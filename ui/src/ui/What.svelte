@@ -72,6 +72,16 @@
     return () => stop?.()
   })
 
+  // Chosen folders that were deleted, moved or renamed: the list below does
+  // not show them, so this is where they are taken off.
+  let missing = $state<string[]>([])
+  $effect(() => {
+    const only = [...what.only]
+    let stale = false
+    api.missingChosen(only).then((list) => !stale && (missing = list), () => {})
+    return () => (stale = true)
+  })
+
   const update = (patch: Partial<What>) => change({ ...what, ...patch })
 
   function toggleIn(list: string[], path: string, on: boolean): string[] {
@@ -194,6 +204,13 @@
       {#if leftOut.length === 0 && outIds.length === 0 && what.patterns.length === 0}{t('Nothing you chose.')}{/if}
     </dd>
   </dl>
+
+  {#each missing.filter((p) => what.only.includes(p)) as path (path)}
+    <div class="banner warn" role="status">
+      <span>{t('{name} is not in your home folder any more, so it is not saved. If you renamed or moved it, choose it again.', { name: path })}</span>
+      <button class="btn" onclick={() => update({ only: toggleIn(what.only, path, false) })}>{t('Take it off')}</button>
+    </div>
+  {/each}
 
   {#if browsing}
     {#if only}

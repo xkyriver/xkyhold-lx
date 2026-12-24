@@ -340,4 +340,16 @@ export const ptPT: Record<string, string> = {
   'left out above, with its folder': 'de fora, em cima, com a pasta onde está',
   'Only what is inside the folders you chose is saved. The sizes below are for your whole home folder.':
     'Só é guardado o que está dentro das pastas que escolheste. Os tamanhos em baixo são da pasta pessoal inteira.',
+  'None of the folders you chose to save is there any more, so no backup was made. In Settings, choose again what to save.':
+    'Nenhuma das pastas que escolheste guardar existe, por isso não foi feita nenhuma cópia. Nas Definições, volta a escolher o que guardar.',
+  '1 folder you chose is missing.': 'Falta 1 pasta que escolheste.',
+  '{n} folders you chose are missing.': 'Faltam {n} pastas que escolheste.',
+  'Folders you chose to save are missing': 'Faltam pastas que escolheste guardar',
+  'They were not there at the last backup, so they are not in it:': 'Não existiam na altura da última cópia, por isso não estão nela:',
+  'If you renamed or moved them, choose them again. If you deleted them, take them off the list. Earlier backups that have them are kept until then.':
+    'Se lhes mudaste o nome ou o lugar, volta a escolhê-las. Se as apagaste, tira-as da lista. Até lá, as cópias anteriores que as têm não são removidas.',
+  'Choose what to save': 'Escolher o que guardar',
+  '{name} is not in your home folder any more, so it is not saved. If you renamed or moved it, choose it again.':
+    '{name} já não está na tua pasta pessoal, por isso não é guardada. Se lhe mudaste o nome ou o lugar, volta a escolhê-la.',
+  'Take it off': 'Tirar da lista',
 }

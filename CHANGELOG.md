@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- With "Only some folders", a chosen folder that was deleted, moved or renamed
+  was passed over without a word. The app now says which ones are missing,
+  and keeps the old backups that may still have them.
+- When none of the chosen folders is there, no backup is made and the app
+  says why. Before, it made an empty one.
+
 ## 1.0.8 — 2026-12-24
 
 - With "Only some folders", a chosen folder that had been left out of the

@@ -72,6 +72,8 @@ export function explain(err: unknown): string {
       return t('Part of this backup is damaged or missing. Run “Check backup” in Settings.')
     case 'read':
       return t('A folder could not be read. Check that it still exists.')
+    case 'no-chosen':
+      return t('None of the folders you chose to save is there any more, so no backup was made. In Settings, choose again what to save.')
     case 'refused':
       return t('Google Drive refused the request. Your Drive may be full.')
     case 'network':
@@ -305,6 +307,8 @@ function finished(done: JobDone): void {
         sent: formatBytes(num(s.uploaded)),
       }),
     ]
+    if (num(s.missing) === 1) parts.push(t('1 folder you chose is missing.'))
+    else if (num(s.missing) > 1) parts.push(t('{n} folders you chose are missing.', { n: num(s.missing) }))
     if (num(s.skipped) > 0) parts.push(t('{n} could not be read.', { n: fileCount(num(s.skipped)) }))
     if (num(s.forgotten) === 1) parts.push(t('1 old backup removed.'))
     else if (num(s.forgotten) > 1) parts.push(t('{n} old backups removed.', { n: num(s.forgotten) }))

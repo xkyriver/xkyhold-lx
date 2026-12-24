@@ -43,6 +43,7 @@ impl From<Error> for UiError {
     fn from(e: Error) -> Self {
         let kind = match &e {
             // Errors from the glue that the UI words differently.
+            Error::Usage(m) if m == xkyhold_app::NO_CHOSEN => "no-chosen",
             Error::Usage(m) if m.contains("keyring") => "keyring",
             Error::Usage(m) if m.contains("Google client") => "no-client",
             Error::Usage(m) if m.contains("systemctl") => "systemd",
@@ -311,6 +312,7 @@ fn adopt(state: &AppState, target: Target, session: Session, remember: bool) -> 
                 bytes: l.stats.bytes,
                 skipped: l.stats.skipped,
                 skipped_paths: vec![],
+                missing: vec![],
                 losses: None,
             });
             s.last_check = None;
@@ -500,7 +502,7 @@ async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
             "files": st.files, "bytes": st.bytes, "skipped": st.skipped,
             "changed": st.changed, "mounts": st.mounts, "uploaded": done.uploaded,
             "forgotten": done.forgotten, "cleanup_failed": done.cleanup_error.is_some(),
-            "check": done.check, "losses": done.losses.is_some(),
+            "check": done.check, "losses": done.losses.is_some(), "missing": done.missing.len(),
         }))
     })
 }
@@ -920,6 +922,12 @@ async fn folders(path: String) -> Res<Vec<FolderInfo>> {
         .collect())
 }
 
+/// The chosen folders that are not there any more.
+#[tauri::command]
+async fn missing_chosen(only: Vec<String>) -> Res<Vec<String>> {
+    Ok(xkyhold_app::missing_chosen(&xkyhold_app::home()?, &only)?)
+}
+
 #[tauri::command]
 async fn mounts() -> Res<Vec<String>> {
     Ok(scan::mounts_inside(&xkyhold_app::home()?))
@@ -1104,6 +1112,7 @@ pub fn run() {
             set_remember,
             forget_computer,
             folders,
+            missing_chosen,
             mounts,
             count_sizes,
             open_folder,

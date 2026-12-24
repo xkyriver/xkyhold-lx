@@ -23,6 +23,8 @@ export interface LastBackup {
   skipped: number
   /** Which ones, relative to home; the first hundred, or none if unknown. */
   skipped_paths?: string[]
+  /** Chosen folders that were not there, relative to home. */
+  missing?: string[]
   /** Folders with far fewer files than the backup of `before`. */
   losses?: { before: string; places: { path: string; files: number }[] }
 }
@@ -184,6 +186,8 @@ export const api = {
   setRemember: (remember: boolean) => invoke<void>('set_remember', { remember }),
   forgetComputer: () => invoke<void>('forget_computer'),
   folders: (path: string) => invoke<FolderInfo[]>('folders', { path }),
+  /** Which of the chosen folders are not there any more. */
+  missingChosen: (only: string[]) => invoke<string[]>('missing_chosen', { only }),
   mounts: () => invoke<string[]>('mounts'),
   countSizes: () => invoke<void>('count_sizes'),
   openFolder: (path: string) => invoke<void>('open_folder', { path }),

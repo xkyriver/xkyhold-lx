@@ -10,7 +10,7 @@ pub mod settings;
 pub mod update;
 
 use std::io::Write as _;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -287,6 +287,31 @@ pub fn exclusions(home: &Path, what: &What, repo_path: Option<&Path>) -> Result<
     })
 }
 
+/// Said instead of making a backup with nothing in it.
+pub const NO_CHOSEN: &str = "none of the chosen folders is there any more; choose again what to save";
+
+/// The chosen items (`What::only`) that are not there: deleted, moved or
+/// renamed. One reached through a link counts too, as links are never
+/// followed. One that is there and cannot be read fails the backup instead.
+pub fn missing_chosen(home: &Path, only: &[String]) -> Result<Vec<String>> {
+    let mut missing = Vec::new();
+    for item in only {
+        let rel = PathBuf::from(std::ffi::OsString::from_vec(inside_home(home, Path::new(item))?));
+        let gone =
+            |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory);
+        let there = rel.ancestors().filter(|p| !p.as_os_str().is_empty()).all(|p| {
+            match std::fs::symlink_metadata(home.join(p)) {
+                Ok(meta) => p == rel || meta.is_dir(),
+                Err(e) => !gone(&e),
+            }
+        });
+        if !there {
+            missing.push(item.clone());
+        }
+    }
+    Ok(missing)
+}
+
 /// The outcome of [`run_backup`].
 pub struct BackupDone {
     pub snapshot: Snapshot,
@@ -298,6 +323,8 @@ pub struct BackupDone {
     pub cleanup_error: Option<Error>,
     /// The first items that could not be read, relative to home.
     pub skipped_paths: Vec<String>,
+    /// Chosen items that are not there, so not in this backup.
+    pub missing: Vec<String>,
     /// Folders that lost many files since the backup before.
     pub losses: Option<Losses>,
     /// The check made after this backup, if one was due: was all well?
@@ -314,6 +341,7 @@ impl BackupDone {
             bytes: st.bytes,
             skipped: st.skipped,
             skipped_paths: self.skipped_paths.clone(),
+            missing: self.missing.clone(),
             losses: self.losses.clone(),
         }
     }
@@ -425,6 +453,13 @@ pub fn run_backup(
     } else {
         Some(what.only.iter().map(|p| inside_home(&home, Path::new(p))).collect::<Result<Vec<_>>>()?)
     };
+    let missing = missing_chosen(&home, &what.only)?;
+    if !missing.is_empty() {
+        log(&format!("chosen but not there: {}", missing.join(" | ")));
+        if missing.len() == what.only.len() {
+            return Err(Error::Usage(NO_CHOSEN.into()));
+        }
+    }
     // One backup at a time on this computer: the window, the timer, the CLI.
     let _here = schedule::LocalLock::take()?;
     let device = device();
@@ -498,8 +533,10 @@ pub fn run_backup(
         None
     };
     // Old backups are not removed while something is wrong with the new one,
-    // or before the person has seen that files went missing.
-    let (forgotten, cleanup_error) = if keep_months == 0 || checked == Some(false) || losses.is_some() || unseen {
+    // or before the person has seen that files went missing: they may be the
+    // only ones with what is gone.
+    let hold = checked == Some(false) || losses.is_some() || unseen || !missing.is_empty();
+    let (forgotten, cleanup_error) = if keep_months == 0 || hold {
         (0, None)
     } else {
         on_phase("cleanup");
@@ -508,7 +545,7 @@ pub fn run_backup(
             Err(e) => (0, Some(e)),
         }
     };
-    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths, losses, check: checked })
+    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths, missing, losses, check: checked })
 }
 
 /// Keeps the backup just made as this computer's last one. Losses found by an
