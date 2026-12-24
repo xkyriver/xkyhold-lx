@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Data that disappears from Google Drive while the app stays open is now
+  noticed: the check reports it and the next backup sends it again.
+
 ## 1.0.6 — 2026-12-24
 
 - "What to save" now has one rule: ticked goes into the backup, unticked
