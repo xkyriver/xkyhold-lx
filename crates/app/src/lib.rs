@@ -264,7 +264,8 @@ pub fn inside_home(home: &Path, path: &Path) -> Result<Vec<u8>> {
 }
 
 /// The exclusion rules for `what`, with the repository itself left out
-/// when it is a folder inside home.
+/// when it is a folder inside home. With only some folders chosen, one that
+/// was left out before is saved: the choice made later wins.
 pub fn exclusions(home: &Path, what: &What, repo_path: Option<&Path>) -> Result<Exclusions> {
     let rel = |paths: &[String]| paths.iter().map(|p| inside_home(home, Path::new(p))).collect::<Result<Vec<_>>>();
     for id in &what.presets {
@@ -272,9 +273,14 @@ pub fn exclusions(home: &Path, what: &What, repo_path: Option<&Path>) -> Result<
             return Err(Error::Usage(format!("unknown preset \"{id}\"")));
         }
     }
+    let only = rel(&what.only)?;
+    let holds_chosen =
+        |out: &[u8]| only.iter().any(|o| o.strip_prefix(out).is_some_and(|r| r.is_empty() || r[0] == b'/'));
+    let mut paths = rel(&what.leave_out)?;
+    paths.retain(|out| !holds_chosen(out));
     Ok(Exclusions {
         presets: what.presets.clone(),
-        paths: rel(&what.leave_out)?,
+        paths,
         patterns: what.patterns.clone(),
         cross_mounts: rel(&what.cross_mounts)?,
         repository: repo_path.and_then(|p| inside_home(home, p).ok()),
@@ -704,6 +710,23 @@ mod tests {
     use super::*;
 
     const DAY: i64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn a_chosen_folder_is_saved_even_if_it_was_left_out_before() {
+        let home = Path::new("/home/u");
+        let list = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let left_out = list(&["Videos", "Dropbox", "Documents/Old", "Docs"]);
+        let mut what = What { leave_out: left_out.clone(), ..Default::default() };
+        let paths = |what: &What| {
+            let ex = exclusions(home, what, None).unwrap();
+            ex.paths.into_iter().map(|p| String::from_utf8(p).unwrap()).collect::<Vec<_>>()
+        };
+        assert_eq!(paths(&what), left_out);
+        // Chosen itself, or something inside it: the choice wins. A part of
+        // a chosen folder stays out, and a similar name is another folder.
+        what.only = list(&["Videos", "Dropbox/Shared", "Documents"]);
+        assert_eq!(paths(&what), ["Documents/Old", "Docs"]);
+    }
 
     #[test]
     fn a_check_is_due_every_month_and_after_damage() {

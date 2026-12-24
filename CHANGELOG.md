@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- With "Only some folders", a chosen folder that had been left out of the
+  whole home folder before was not saved, without a word. It is saved now.
+- "What to save" no longer says "In the backup" for suggestions that the
+  folders leave out, and shows what is left out inside a chosen folder.
+
 ## 1.0.7 — 2026-12-24
 
 - Data that disappears from Google Drive while the app stays open is now

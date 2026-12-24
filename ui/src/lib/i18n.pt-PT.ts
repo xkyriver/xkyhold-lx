@@ -336,4 +336,8 @@ export const ptPT: Record<string, string> = {
   'left out below, under “{name}”': 'de fora, em baixo: «{name}»',
   'Show fewer': 'Mostrar menos',
   'Show {n} more, empty on this computer': 'Mostrar mais {n}, vazias neste computador',
+  'not in the folders you chose': 'fora das pastas que escolheste',
+  'left out above, with its folder': 'de fora, em cima, com a pasta onde está',
+  'Only what is inside the folders you chose is saved. The sizes below are for your whole home folder.':
+    'Só é guardado o que está dentro das pastas que escolheste. Os tamanhos em baixo são da pasta pessoal inteira.',
 }

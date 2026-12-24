@@ -95,6 +95,41 @@
 
   const presetSize = (id: string) => (sizes ? formatBytes(sizes[id] ?? 0) : t('counting…'))
   const isOut = (id: string) => what.presets.includes(id)
+
+  // Suggestions in a fixed place (`PRESETS` in the engine) are also left out
+  // when the folders leave their place out, whatever their tick. The other
+  // suggestions can be anywhere in the home folder.
+  const PLACES: Record<string, string[]> = {
+    'browser-caches': ['.mozilla/firefox', '.config/google-chrome', '.config/chromium'],
+    'app-caches': ['.config'],
+    'flatpak-caches': ['.var/app'],
+    steam: ['.local/share/Steam', '.steam'],
+    containers: ['.local/share/containers'],
+    downloads: ['Downloads'],
+  }
+  const inside = (path: string, folder: string) => `${path}/`.startsWith(`${folder}/`)
+  // With only some folders chosen, the folders left out before still count
+  // inside a chosen one (`exclusions` in crates/app).
+  const leftOut = $derived(
+    what.only.length > 0
+      ? what.leave_out.filter((out) => what.only.some((f) => out !== f && inside(out, f)) && !what.only.some((f) => inside(f, out)))
+      : what.leave_out,
+  )
+  // Ticking a folder saves all of it. Its own entry stays, for when the
+  // whole home folder is chosen again.
+  const chooseOnly = (path: string, on: boolean) =>
+    update({
+      only: toggleIn(what.only, path, on),
+      leave_out: on ? what.leave_out.filter((out) => out === path || !inside(out, path)) : what.leave_out,
+    })
+  const outByFolders = (id: string) =>
+    id in PLACES &&
+    PLACES[id].every((place) =>
+      what.only.length > 0
+        ? !what.only.some((folder) => inside(place, folder) || inside(folder, place))
+        : what.leave_out.some((folder) => inside(place, folder)),
+    )
+  const isKept = (id: string) => !isOut(id) && !outByFolders(id)
   const covered = (f: FolderInfo) => {
     const id = f.presets.find(isOut)
     return id ? t(LABELS[id]) : null
@@ -107,7 +142,8 @@
   const shown = (ids: string[]) => ids.filter((id) => showEmpty || !isEmpty(id))
 
   const outIds = $derived(Object.keys(LABELS).filter((id) => isOut(id) && !isEmpty(id)))
-  const outSize = $derived(sizes ? outIds.reduce((sum, id) => sum + (sizes![id] ?? 0), 0) : null)
+  // Sizes are of the whole home folder: no total when only part is saved.
+  const outSize = $derived(sizes && what.only.length === 0 ? outIds.reduce((sum, id) => sum + (sizes![id] ?? 0), 0) : null)
 
   // Until 1.0.5 a tick on a suggestion meant the opposite: say so once.
   const SEEN = 'ticks-mean-saved'
@@ -147,7 +183,7 @@
     {/if}
     <dt>{t('Left out')}</dt>
     <dd>
-      {#if !only && what.leave_out.length > 0}<div>{what.leave_out.join(', ')}</div>{/if}
+      {#if leftOut.length > 0}<div>{leftOut.join(', ')}</div>{/if}
       {#if outIds.length > 0}
         <div>
           {outIds.map((id) => t(LABELS[id])).join(', ')}
@@ -155,13 +191,13 @@
         </div>
       {/if}
       {#if what.patterns.length > 0}<div>{what.patterns.join(', ')}</div>{/if}
-      {#if (only || what.leave_out.length === 0) && outIds.length === 0 && what.patterns.length === 0}{t('Nothing you chose.')}{/if}
+      {#if leftOut.length === 0 && outIds.length === 0 && what.patterns.length === 0}{t('Nothing you chose.')}{/if}
     </dd>
   </dl>
 
   {#if browsing}
     {#if only}
-      <Tree mode="only" chosen={what.only} {covered} toggle={(p, on) => update({ only: toggleIn(what.only, p, on) })} close={() => (browsing = false)} />
+      <Tree mode="only" chosen={what.only} {covered} toggle={chooseOnly} close={() => (browsing = false)} />
     {:else}
       <Tree
         mode="leave-out"
@@ -182,6 +218,10 @@
     </div>
   {/each}
 
+  {#if what.only.length > 0}
+    <p class="small muted">{t('Only what is inside the folders you chose is saved. The sizes below are for your whole home folder.')}</p>
+  {/if}
+
   {#each GROUPS as group (group.title)}
     {#if shown(group.ids).length > 0}
       <fieldset>
@@ -191,15 +231,19 @@
           <label class="check item">
             <input
               type="checkbox"
-              checked={!isOut(id)}
+              checked={isKept(id)}
+              disabled={outByFolders(id) && !isOut(id)}
               onchange={(e) => update({ presets: toggleIn(what.presets, id, !e.currentTarget.checked) })}
             />
             <span class="grow">
               {t(LABELS[id])}
               {#if HINTS[id]}<span class="hint small muted">{t(HINTS[id])}</span>{/if}
+              {#if outByFolders(id) && !isOut(id)}
+                <span class="hint small muted">{what.only.length > 0 ? t('not in the folders you chose') : t('left out above, with its folder')}</span>
+              {/if}
             </span>
             <span class="small muted size">{presetSize(id)}</span>
-            {@render state(!isOut(id))}
+            {@render state(isKept(id))}
           </label>
         {/each}
       </fieldset>
