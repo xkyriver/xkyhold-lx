@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.6" date="2026-12-24">
+      <description>
+        <p>Choosing what to save is clearer: ticked always means it goes into the backup.</p>
+        <p xml:lang="pt-PT">Escolher o que guardar ficou mais claro: um visto quer dizer sempre que vai para a cópia.</p>
+      </description>
+    </release>
     <release version="1.0.5" date="2026-12-23">
       <description>
         <p>Checks the backup once a month and repairs what is missing, and warns when files disappear.</p>

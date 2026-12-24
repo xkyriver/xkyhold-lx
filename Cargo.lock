@@ -5566,7 +5566,7 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-app"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "minisign-verify",
  "serde",
@@ -5630,7 +5630,7 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-lx"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -5646,7 +5646,7 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-lx-cli"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "clap",
  "rpassword",
