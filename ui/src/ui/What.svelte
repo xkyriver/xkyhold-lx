@@ -2,29 +2,52 @@
   // What goes into the backup (PLAN.md 4.6): the whole home folder by
   // default, or chosen folders; folders, suggestions and patterns to leave
   // out; other disks mounted inside home.
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { api, on } from '../lib/api'
   import type { FolderInfo, What } from '../lib/api'
   import { formatBytes } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
   import Tree from './Tree.svelte'
 
-  let { what, change }: { what: What; change: (what: What) => void } = $props()
+  let { what, change, fresh = false }: { what: What; change: (what: What) => void; fresh?: boolean } = $props()
 
-  const PRESET_LABELS: Record<string, string> = {
+  // One rule for the whole screen: ticked goes into the backup. What is
+  // stored stays the other way round (`presets` are the ones left out).
+  const LABELS: Record<string, string> = {
     // i18n-keys
-    'node-modules': 'Node.js packages (node_modules)',
-    'rust-target': 'Rust build folders (target, next to Cargo.toml)',
-    'maven-target': 'Maven build folders (target, next to pom.xml)',
-    'python-venv': 'Python environments (.venv)',
+    'node-modules': 'Node.js packages',
+    'rust-target': 'Rust build folders',
+    'maven-target': 'Maven build folders',
+    'python-venv': 'Python environments',
     'browser-caches': 'Browser caches',
-    'app-caches': 'Caches of other apps (Slack, VS Code, Discord…)',
+    'app-caches': 'Caches of other apps',
     'flatpak-caches': 'Flatpak app caches',
-    containers: 'Container images',
     steam: 'Steam games',
+    containers: 'Containers',
     'vm-images': 'Virtual machine disks',
     downloads: 'The Downloads folder',
   }
+  const HINTS: Record<string, string> = {
+    // i18n-keys
+    'node-modules': 'node_modules',
+    'rust-target': 'target, next to Cargo.toml',
+    'maven-target': 'target, next to pom.xml',
+    'python-venv': '.venv and venv',
+    'app-caches': 'Slack, VS Code, Discord…',
+    containers: 'Podman images, and the data in their volumes',
+  }
+  const GROUPS = [
+    {
+      title: 'Things you can get again',
+      about: 'Usually worth leaving out: programs download or build them again.',
+      ids: ['node-modules', 'rust-target', 'maven-target', 'python-venv', 'browser-caches', 'app-caches', 'flatpak-caches', 'steam'],
+    },
+    {
+      title: 'Large folders',
+      about: 'They may hold things you cannot get again. Look before leaving them out.',
+      ids: ['downloads', 'containers', 'vm-images'],
+    },
+  ]
 
   let browsing = $state(false)
   let sizes = $state<Record<string, number> | null>(null)
@@ -71,7 +94,36 @@
   }
 
   const presetSize = (id: string) => (sizes ? formatBytes(sizes[id] ?? 0) : t('counting…'))
+  const isOut = (id: string) => what.presets.includes(id)
+  const covered = (f: FolderInfo) => {
+    const id = f.presets.find(isOut)
+    return id ? t(LABELS[id]) : null
+  }
+
+  // Suggestions this computer has nothing for stay folded.
+  let showEmpty = $state(false)
+  const isEmpty = (id: string) => !!sizes && !sizes[id]
+  const emptyCount = $derived(Object.keys(LABELS).filter(isEmpty).length)
+  const shown = (ids: string[]) => ids.filter((id) => showEmpty || !isEmpty(id))
+
+  const outIds = $derived(Object.keys(LABELS).filter((id) => isOut(id) && !isEmpty(id)))
+  const outSize = $derived(sizes ? outIds.reduce((sum, id) => sum + (sizes![id] ?? 0), 0) : null)
+
+  // Until 1.0.5 a tick on a suggestion meant the opposite: say so once.
+  const SEEN = 'ticks-mean-saved'
+  let changed = $state(untrack(() => !fresh && what.presets.length > 0 && !localStorage.getItem(SEEN)))
+  onMount(() => {
+    if (!changed) localStorage.setItem(SEEN, '1')
+  })
+  function gotIt() {
+    localStorage.setItem(SEEN, '1')
+    changed = false
+  }
 </script>
+
+{#snippet state(kept: boolean)}
+  <span class="state small" class:kept aria-hidden="true">{kept ? t('In the backup') : t('Left out')}</span>
+{/snippet}
 
 <div class="stack">
   <div class="stack tight" role="radiogroup" aria-label={t('What to save')}>
@@ -79,29 +131,48 @@
     <label class="option"><input type="radio" checked={only} onchange={() => setMode(true)} /> {t('Only some folders')}</label>
   </div>
 
-  {#if only}
-    <p class="small muted">
-      {what.only.length === 0 ? t('No folders chosen yet.') : t('Saving: {list}', { list: what.only.join(', ') })}
-    </p>
-  {:else}
-    <p class="small muted">
-      {what.leave_out.length === 0 ? t('Nothing left out.') : t('Left out: {list}', { list: what.leave_out.join(', ') })}
-    </p>
+  {#if changed}
+    <div class="banner info" role="status">
+      <span>{t('This screen changed: a tick now always means “goes into the backup”. Your choices are the same.')}</span>
+      <button class="btn" onclick={gotIt}>{t('Got it')}</button>
+    </div>
   {/if}
+
+  <p class="small muted">{t('Ticked goes into the backup. Unticked stays out.')}</p>
+
+  <dl class="summary small">
+    {#if only}
+      <dt>{t('In the backup')}</dt>
+      <dd>{what.only.length === 0 ? t('No folders chosen yet.') : what.only.join(', ')}</dd>
+    {/if}
+    <dt>{t('Left out')}</dt>
+    <dd>
+      {#if !only && what.leave_out.length > 0}<div>{what.leave_out.join(', ')}</div>{/if}
+      {#if outIds.length > 0}
+        <div>
+          {outIds.map((id) => t(LABELS[id])).join(', ')}
+          {#if outSize !== null}<strong>· {formatBytes(outSize)}</strong>{/if}
+        </div>
+      {/if}
+      {#if what.patterns.length > 0}<div>{what.patterns.join(', ')}</div>{/if}
+      {#if (only || what.leave_out.length === 0) && outIds.length === 0 && what.patterns.length === 0}{t('Nothing you chose.')}{/if}
+    </dd>
+  </dl>
 
   {#if browsing}
     {#if only}
-      <Tree mode="only" chosen={what.only} toggle={(p, on) => update({ only: toggleIn(what.only, p, on) })} close={() => (browsing = false)} />
+      <Tree mode="only" chosen={what.only} {covered} toggle={(p, on) => update({ only: toggleIn(what.only, p, on) })} close={() => (browsing = false)} />
     {:else}
       <Tree
         mode="leave-out"
         chosen={what.leave_out}
+        {covered}
         toggle={(p, on) => update({ leave_out: toggleIn(what.leave_out, p, on) })}
         close={() => (browsing = false)}
       />
     {/if}
   {:else}
-    <div><button class="btn" onclick={() => (browsing = true)}>{only ? t('Choose folders…') : t('Leave out…')}</button></div>
+    <div><button class="btn" onclick={() => (browsing = true)}>{t('Choose folders…')}</button></div>
   {/if}
 
   {#each cloud as f (f.name)}
@@ -111,33 +182,50 @@
     </div>
   {/each}
 
-  <fieldset class="stack tight">
-    <legend>{t('Suggestions to leave out')}</legend>
-    {#each Object.keys(PRESET_LABELS) as id (id)}
-      <label class="check">
-        <input
-          type="checkbox"
-          checked={what.presets.includes(id)}
-          onchange={(e) => update({ presets: toggleIn(what.presets, id, e.currentTarget.checked) })}
-        />
-        <span class="grow">{t(PRESET_LABELS[id])}</span>
-        <span class="small muted">{presetSize(id)}</span>
-      </label>
-    {/each}
-  </fieldset>
+  {#each GROUPS as group (group.title)}
+    {#if shown(group.ids).length > 0}
+      <fieldset>
+        <legend>{t(group.title)}</legend>
+        <p class="small muted about">{t(group.about)}</p>
+        {#each shown(group.ids) as id (id)}
+          <label class="check item">
+            <input
+              type="checkbox"
+              checked={!isOut(id)}
+              onchange={(e) => update({ presets: toggleIn(what.presets, id, !e.currentTarget.checked) })}
+            />
+            <span class="grow">
+              {t(LABELS[id])}
+              {#if HINTS[id]}<span class="hint small muted">{t(HINTS[id])}</span>{/if}
+            </span>
+            <span class="small muted size">{presetSize(id)}</span>
+            {@render state(!isOut(id))}
+          </label>
+        {/each}
+      </fieldset>
+    {/if}
+  {/each}
+  {#if emptyCount > 0}
+    <div>
+      <button class="link small" aria-expanded={showEmpty} onclick={() => (showEmpty = !showEmpty)}>
+        {showEmpty ? t('Show fewer') : t('Show {n} more, empty on this computer', { n: emptyCount })}
+      </button>
+    </div>
+  {/if}
 
   {#if mounts.length > 0}
     <fieldset class="stack tight">
       <legend>{t('Other disks inside your home folder')}</legend>
       <p class="small muted">{t('They are not saved unless you tick them.')}</p>
       {#each mounts as m (m)}
-        <label class="check">
+        <label class="check item">
           <input
             type="checkbox"
             checked={what.cross_mounts.includes(m)}
             onchange={(e) => update({ cross_mounts: toggleIn(what.cross_mounts, m, e.currentTarget.checked) })}
           />
           <span class="grow">{m}</span>
+          {@render state(what.cross_mounts.includes(m))}
         </label>
       {/each}
     </fieldset>
@@ -194,6 +282,59 @@
 
   .grow {
     flex: 1;
+    min-width: 0;
+  }
+
+  .about {
+    margin: 0 0 4px;
+  }
+
+  .item {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .hint {
+    display: block;
+  }
+
+  .size {
+    white-space: nowrap;
+  }
+
+  .state {
+    min-width: 96px;
+    padding: 2px 8px;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--muted);
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+
+  .state.kept {
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+
+  .summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 14px;
+    margin: 0;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border-radius: var(--radius-sm);
+  }
+
+  .summary dt {
+    font-weight: 600;
+  }
+
+  .summary dd {
+    margin: 0;
+    color: var(--muted);
+    overflow-wrap: anywhere;
   }
 
   textarea {

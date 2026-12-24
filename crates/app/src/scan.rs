@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use xkyhold_core::backup::mount_points;
-use xkyhold_core::rules::{DEFAULTS, PRESETS, glob_match};
+use xkyhold_core::rules::{DEFAULTS, PRESETS, Preset, glob_match};
 use xkyhold_core::{Error, Result};
 
 /// Top-level folders that cloud storage apps keep in sync. They are backed
@@ -29,10 +29,20 @@ pub struct Folder {
     pub cloud: bool,
     /// Always left out (caches, trash, this app's own state).
     pub always_out: bool,
+    /// The suggestions that leave this folder out while they are on.
+    pub presets: Vec<&'static str>,
 }
 
 fn always_out(rel: &[u8]) -> bool {
     DEFAULTS.iter().flat_map(|(_, patterns)| patterns.iter()).any(|p| glob_match(p.as_bytes(), rel))
+}
+
+/// The suggestions that match `rel`, an item directly inside `dir`.
+fn presets_of<'a>(dir: &'a Path, rel: &'a [u8]) -> impl Iterator<Item = &'static Preset> + 'a {
+    PRESETS.iter().filter(move |p| {
+        p.patterns.iter().any(|g| glob_match(g.as_bytes(), rel))
+            && p.beside.is_none_or(|file| dir.join(file).symlink_metadata().is_ok_and(|m| m.is_file()))
+    })
 }
 
 fn join(parent: &[u8], name: &[u8]) -> Vec<u8> {
@@ -60,6 +70,7 @@ pub fn folders(home: &Path, rel: &str) -> Result<Vec<Folder>> {
             mount: mounts.contains(entry.path().as_os_str().as_bytes()),
             cloud: rel_path.is_empty() && CLOUD_FOLDERS.iter().any(|c| c.as_bytes() == name),
             always_out: always_out(&child),
+            presets: presets_of(&dir, &child).map(|p| p.id).collect(),
         });
     }
     out.sort_by_key(|f| f.name.to_lowercase());
@@ -97,11 +108,7 @@ pub fn preset_sizes(home: &Path, cancel: &AtomicBool) -> Result<HashMap<&'static
                 continue;
             }
             let Ok(meta) = entry.metadata() else { continue };
-            let preset = PRESETS.iter().find(|p| {
-                p.patterns.iter().any(|g| glob_match(g.as_bytes(), &child))
-                    && p.beside.is_none_or(|file| dir.join(file).symlink_metadata().is_ok_and(|m| m.is_file()))
-            });
-            if let Some(preset) = preset {
+            if let Some(preset) = presets_of(&dir, &child).next() {
                 *sizes.get_mut(preset.id).expect("every preset") +=
                     if meta.is_dir() { tree_size(&entry.path(), &mounts, cancel) } else { meta.len() };
             } else if meta.is_dir() && !mounts.contains(entry.path().as_os_str().as_bytes()) {
@@ -167,6 +174,14 @@ mod tests {
         assert!(top[4].cloud);
         assert!(!top[2].cloud && !top[2].always_out);
         assert!(folders(h, "../").is_err());
+        // The list knows which suggestion leaves a folder out.
+        assert_eq!(top[3].presets, ["downloads"]);
+        assert!(top[2].presets.is_empty());
+        let presets = |rel: &str| folders(h, rel).unwrap().into_iter().flat_map(|f| f.presets).collect::<Vec<_>>();
+        assert_eq!(presets("code/rs"), ["rust-target"]);
+        assert_eq!(presets("work/svc"), ["maven-target"]);
+        assert_eq!(presets("code/app"), ["node-modules"]);
+        assert!(presets("Photos").is_empty());
 
         let sizes = preset_sizes(h, &AtomicBool::new(false)).unwrap();
         assert_eq!(sizes["node-modules"], 1000);

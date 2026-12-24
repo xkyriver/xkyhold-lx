@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- "What to save" now has one rule: ticked goes into the backup, unticked
+  stays out. The suggestions used to work the other way round. Your choices
+  are the same.
+- A summary shows everything that is left out, with its size, and the list
+  of folders shows the ones a suggestion leaves out.
+- Suggestions this computer has nothing for are folded away.
+
 ## 1.0.5 — 2026-12-23
 
 - After a backup, once a month, XkyHold-lx checks that every part of the

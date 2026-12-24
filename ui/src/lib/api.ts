@@ -107,6 +107,8 @@ export interface FolderInfo {
   mount: boolean
   cloud: boolean
   always_out: boolean
+  /** Suggestions that leave this folder out while they are on. */
+  presets: string[]
 }
 
 export interface Secret {

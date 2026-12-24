@@ -10,12 +10,15 @@
   let {
     mode,
     chosen,
+    covered,
     toggle,
     close,
   }: {
     mode: 'leave-out' | 'only'
     /** Paths relative to home: left out, or chosen, depending on the mode. */
     chosen: string[]
+    /** The suggestion that already leaves a folder out, if one does. */
+    covered: (f: FolderInfo) => string | null
     toggle: (path: string, on: boolean) => void
     close: () => void
   } = $props()
@@ -27,7 +30,7 @@
   const here = (name: string) => [...trail, name].join('/')
   const isChosen = (name: string) => chosen.includes(here(name))
   /** Shown ticked: kept (leave-out mode) or chosen (only mode). */
-  const ticked = (f: FolderInfo) => (f.always_out ? false : mode === 'leave-out' ? !isChosen(f.name) : isChosen(f.name))
+  const ticked = (f: FolderInfo) => (f.always_out || covered(f) ? false : mode === 'leave-out' ? !isChosen(f.name) : isChosen(f.name))
 
   $effect(() => {
     const path = trail.join('/')
@@ -80,19 +83,24 @@
             <input
               type="checkbox"
               checked={ticked(f)}
-              disabled={f.always_out || !f.text_name}
+              disabled={f.always_out || !!covered(f) || !f.text_name}
               onchange={(e) => change(f, e.currentTarget.checked)}
             />
             <span class:out={!ticked(f)}>{f.name}</span>
             {#if f.always_out}
               <span class="small muted">{t('always left out')}</span>
+            {:else if covered(f)}
+              <span class="small muted">{t('left out below, under “{name}”', { name: covered(f)! })}</span>
             {:else if f.mount}
               <span class="small muted">{t('another disk')}</span>
             {:else if f.cloud}
               <span class="small muted">{t('kept in the cloud')}</span>
             {/if}
+            {#if mode === 'leave-out' && !ticked(f) && !f.always_out && !covered(f)}
+              <span class="small muted">{f.cloud ? '· ' : ''}{t('left out')}</span>
+            {/if}
           </label>
-          {#if !f.always_out && !f.mount && (mode === 'only' || ticked(f))}
+          {#if !f.always_out && !covered(f) && !f.mount && (mode === 'only' || ticked(f))}
             <button class="link" onclick={() => (trail = [...trail, f.name])} aria-label={t('Open {name}', { name: f.name })}>›</button>
           {/if}
         </li>

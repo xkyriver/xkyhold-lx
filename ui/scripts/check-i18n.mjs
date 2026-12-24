@@ -31,6 +31,8 @@ for (const file of files) {
     const pattern = /\blabel:/.test(block[1]) ? /\blabel:\s*'((?:[^'\\]|\\.)*)'/g : /:\s*'((?:[^'\\]|\\.)*)'/g
     for (const m of block[1].matchAll(pattern)) keys.add(m[1].replace(/\\'/g, "'"))
   }
+  // Tables of groups: every title and about.
+  for (const m of text.matchAll(/^\s+(?:title|about): '((?:[^'\\]|\\.)*)',$/gm)) keys.add(m[1].replace(/\\'/g, "'"))
 }
 
 const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',')
