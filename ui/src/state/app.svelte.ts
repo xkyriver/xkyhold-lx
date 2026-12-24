@@ -98,7 +98,7 @@ export function explain(err: unknown): string {
       return t('XkyHold-lx may not write there. Choose another folder, or check its permissions and that the disk is not read-only.')
     case 'io':
     case 'not-found':
-      return t('The backup could not be reached. If it is on a disk, check that the disk is connected.')
+      return t('The backup could not be reached. If it is on a disk, check that the disk is connected. If it is in Google Drive, check that its folder is not in the trash.')
     case 'outside-home':
       return t('XkyHold-lx only works with what is inside your home folder.')
     case 'root':

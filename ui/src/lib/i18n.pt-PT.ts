@@ -197,7 +197,7 @@ export const ptPT: Record<string, string> = {
   'This folder has other files in it. Choose an empty folder or a new one.': 'Esta pasta tem outros ficheiros. Escolhe uma pasta vazia ou uma nova.',
   'Another computer is using this backup, or one was cut off less than half an hour ago. Try again in a while.':
     'Outro computador está a usar esta cópia, ou uma cópia foi interrompida há menos de meia hora. Tenta de novo daqui a pouco.',
-  'The backup could not be reached. If it is on a disk, check that the disk is connected.': 'Não foi possível chegar à cópia de segurança. Se estiver num disco, verifica se o disco está ligado.',
+  'The backup could not be reached. If it is on a disk, check that the disk is connected. If it is in Google Drive, check that its folder is not in the trash.': 'Não foi possível chegar à cópia de segurança. Se estiver num disco, verifica se o disco está ligado. Se estiver no Google Drive, verifica se a pasta dela não está no lixo.',
   'XkyHold-lx only works with what is inside your home folder.': 'O XkyHold-lx só trabalha com o que está dentro da tua pasta pessoal.',
   'XkyHold-lx does not run as administrator (root). Open it as yourself.': 'O XkyHold-lx não corre como administrador (root). Abre-o com o teu utilizador.',
   'The keyring is not available. Unlock it, or install GNOME Keyring or KWallet, and try again.': 'O porta-chaves não está disponível. Desbloqueia-o, ou instala o GNOME Keyring ou o KWallet, e tenta novamente.',

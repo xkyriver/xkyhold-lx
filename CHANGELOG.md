@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.9 — 2026-12-24
 
 - With "Only some folders", a chosen folder that was deleted, moved or renamed
   was passed over without a word. The app now says which ones are missing,
