@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.8 — 2026-12-24
 
 - With "Only some folders", a chosen folder that had been left out of the
   whole home folder before was not saved, without a word. It is saved now.
