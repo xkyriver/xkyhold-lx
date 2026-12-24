@@ -9,6 +9,29 @@
   says why. Before, it made an empty one.
 - "What to save" stays on "Only some folders" when the last one is taken off,
   and says that the whole home folder is saved until you choose another.
+- A chosen folder that another choice leaves out (a suggestion, a pattern or a
+  cache mark) was not saved, without a word. The app now says so.
+- A chosen folder on another disk inside the home folder is saved. Before, the
+  backup went ahead without it.
+- Patterns such as `Videos/`, `/Videos` and `~/Videos` work; they did nothing.
+- The folder list shows other disks and cache folders as left out, and marks a
+  folder when only part of it is saved.
+- If the disk with the backup is unplugged while the app is open, the backup
+  stops and says so. Before, it could make a new, useless folder in the same
+  place and say it was done.
+- Restoring goes on past a file it cannot restore, and names it. Before, the
+  first one stopped everything.
+- Damage to one stored file no longer costs the files next to it, and a
+  damaged index or backup record no longer keeps the whole backup from
+  opening. The next backup repairs what it can.
+- The check notices stored files that were cut short, as an unplugged disk
+  can leave them.
+- The warning about missing files also counts files kept loose in a folder:
+  emptying a photo folder could go unnoticed.
+- Automatic backups no longer wait when the clock was ahead at the last one,
+  say when the settings cannot be read, and do not repeat the same warning
+  about damaged data every hour.
+- A full disk, a read-only place and damaged settings have their own messages.
 
 ## 1.0.8 — 2026-12-24
 

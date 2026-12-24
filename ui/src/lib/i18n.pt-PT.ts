@@ -141,7 +141,8 @@ export const ptPT: Record<string, string> = {
   'Other disks inside your home folder': 'Outros discos dentro da pasta pessoal',
   'They are not saved unless you tick them.': 'Não são guardados a não ser que os assinales.',
   'Leave out by pattern': 'Deixar de fora por padrão',
-  'One pattern per line, for example **/*.iso': 'Um padrão por linha, por exemplo **/*.iso',
+  'One pattern per line, from your home folder: Videos/*.iso. Start it with **/ to look in every folder: **/*.iso':
+    'Um padrão por linha, a partir da tua pasta pessoal: Videos/*.iso. Começa com **/ para procurar em todas as pastas: **/*.iso',
   'Always left out: caches, the trash and folders marked as caches.': 'Ficam sempre de fora: as caches, o lixo e as pastas marcadas como cache.',
   'Write the full path of the folder, starting with /.': 'Escreve o caminho completo da pasta, a começar por /.',
   'Keep your home folder safe': 'Mantém a tua pasta pessoal segura',
@@ -341,8 +342,8 @@ export const ptPT: Record<string, string> = {
   'left out above, with its folder': 'de fora, em cima, com a pasta onde está',
   'Only what is inside the folders you chose is saved. The sizes below are for your whole home folder.':
     'Só é guardado o que está dentro das pastas que escolheste. Os tamanhos em baixo são da pasta pessoal inteira.',
-  'None of the folders you chose to save is there any more, so no backup was made. In Settings, choose again what to save.':
-    'Nenhuma das pastas que escolheste guardar existe, por isso não foi feita nenhuma cópia. Nas Definições, volta a escolher o que guardar.',
+  'None of the folders you chose can be saved, so no backup was made: they are gone, or another choice leaves them out. In Settings, choose again what to save.':
+    'Nenhuma das pastas que escolheste pode ser guardada, por isso não foi feita nenhuma cópia: já não existem, ou outra escolha deixa-as de fora. Nas Definições, volta a escolher o que guardar.',
   '1 folder you chose is missing.': 'Falta 1 pasta que escolheste.',
   '{n} folders you chose are missing.': 'Faltam {n} pastas que escolheste.',
   'Folders you chose to save are missing': 'Faltam pastas que escolheste guardar',
@@ -353,4 +354,20 @@ export const ptPT: Record<string, string> = {
   '{name} is not in your home folder any more, so it is not saved. If you renamed or moved it, choose it again.':
     '{name} já não está na tua pasta pessoal, por isso não é guardada. Se lhe mudaste o nome ou o lugar, volta a escolhê-la.',
   'Take it off': 'Tirar da lista',
+  'None of the folders you chose.': 'Nenhuma das pastas que escolheste.',
+  '{name} is not saved: a suggestion or a pattern below leaves it out, or it is marked as a cache.':
+    '{name} não é guardada: uma sugestão ou um padrão em baixo deixa-a de fora, ou está marcada como cache.',
+  '1 folder you chose is left out by another choice.': 'Outra escolha deixa de fora 1 pasta que escolheste.',
+  '{n} folders you chose are left out by other choices.': 'Outras escolhas deixam de fora {n} pastas que escolheste.',
+  'The settings file of XkyHold-lx is damaged: ~/.config/xkyhold-lx/config.toml. Move it to another folder, open XkyHold-lx again and connect to your backup with its password. Your backup is not affected.':
+    'O ficheiro de definições do XkyHold-lx está danificado: ~/.config/xkyhold-lx/config.toml. Move-o para outra pasta, volta a abrir o XkyHold-lx e liga-te à tua cópia com a palavra-passe. A cópia de segurança não é afetada.',
+  'part of it': 'em parte',
+  'another disk, left out below': 'outro disco, de fora em baixo',
+  'only the folders you chose in it': 'só as pastas que escolheste nele',
+  'in a place that is left out': 'num sítio que fica de fora',
+  '{n} could not be restored: {names}. Their data is damaged or missing in this backup, or the folder does not take them. Everything else was restored. An earlier backup may still have them.':
+    'Não foi possível restaurar {n}: {names}. Os dados estão danificados ou em falta nesta cópia, ou a pasta não os aceita. Tudo o resto foi restaurado. Uma cópia anterior pode ainda tê-los.',
+  'The disk is full. Free some space on it, or use another one, and try again.': 'O disco está cheio. Liberta espaço nele, ou usa outro, e tenta de novo.',
+  'XkyHold-lx may not write there. Choose another folder, or check its permissions and that the disk is not read-only.':
+    'O XkyHold-lx não pode escrever aí. Escolhe outra pasta, ou vê as permissões dela e se o disco não está só de leitura.',
 }

@@ -4,7 +4,7 @@
   // out; other disks mounted inside home.
   import { onMount, untrack } from 'svelte'
   import { api, on } from '../lib/api'
-  import type { FolderInfo, What } from '../lib/api'
+  import type { FolderInfo, Unsaved, What } from '../lib/api'
   import { formatBytes } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
   import Tree from './Tree.svelte'
@@ -74,15 +74,20 @@
     return () => stop?.()
   })
 
-  // Chosen folders that were deleted, moved or renamed: the list below does
-  // not show them, so this is where they are taken off.
-  let missing = $state<string[]>([])
+  // Chosen folders that a backup would not save: gone (the list of folders
+  // does not show those, so this is where they are taken off), or left out
+  // by another choice.
+  let unsaved = $state<Unsaved>({ missing: [], left_out: [] })
   $effect(() => {
-    const only = [...what.only]
+    const now = $state.snapshot(what)
     let stale = false
-    api.missingChosen(only).then((list) => !stale && (missing = list), () => {})
+    if (now.only.length === 0) unsaved = { missing: [], left_out: [] }
+    else api.unsavedChosen(now).then((u) => !stale && (unsaved = u), () => {})
     return () => (stale = true)
   })
+  const missing = $derived(unsaved.missing.filter((p) => what.only.includes(p)))
+  const ruledOut = $derived(unsaved.left_out.filter((p) => what.only.includes(p)))
+  const saved = $derived(what.only.filter((p) => !missing.includes(p) && !ruledOut.includes(p)))
 
   const update = (patch: Partial<What>) => change({ ...what, ...patch })
 
@@ -141,6 +146,15 @@
         ? !what.only.some((folder) => inside(place, folder) || inside(folder, place))
         : what.leave_out.some((folder) => inside(place, folder)),
     )
+  // Other disks: a backup stops at each one that is not ticked, so one inside
+  // another needs both. A chosen folder brings the disk it is on.
+  const holds = (disk: string, path: string) => inside(path, disk)
+  const diskReached = (m: string) =>
+    mounts.every((d) => d === m || !holds(d, m) || what.cross_mounts.includes(d) || what.only.some((f) => holds(d, f))) &&
+    (what.only.length > 0 ? what.only.some((f) => inside(m, f)) : true) &&
+    !leftOut.some((f) => inside(m, f))
+  const diskChosen = (m: string) => what.only.some((f) => holds(m, f))
+  const diskKept = (m: string) => diskChosen(m) || (diskReached(m) && what.cross_mounts.includes(m))
   const isKept = (id: string) => !isOut(id) && !outByFolders(id)
   const covered = (f: FolderInfo) => {
     const id = f.presets.find(isOut)
@@ -191,7 +205,7 @@
   <dl class="summary small">
     {#if only}
       <dt>{t('In the backup')}</dt>
-      <dd>{what.only.length === 0 ? t('Choose at least one folder. Until you do, the whole home folder is saved.') : what.only.join(', ')}</dd>
+      <dd>{what.only.length === 0 ? t('Choose at least one folder. Until you do, the whole home folder is saved.') : saved.join(', ') || t('None of the folders you chose.')}</dd>
     {/if}
     <dt>{t('Left out')}</dt>
     <dd>
@@ -207,20 +221,28 @@
     </dd>
   </dl>
 
-  {#each missing.filter((p) => what.only.includes(p)) as path (path)}
+  {#each missing as path (path)}
     <div class="banner warn" role="status">
       <span>{t('{name} is not in your home folder any more, so it is not saved. If you renamed or moved it, choose it again.', { name: path })}</span>
       <button class="btn" onclick={() => update({ only: toggleIn(what.only, path, false) })}>{t('Take it off')}</button>
     </div>
   {/each}
 
+  {#each ruledOut as path (path)}
+    <div class="banner warn" role="status">
+      <span>{t('{name} is not saved: a suggestion or a pattern below leaves it out, or it is marked as a cache.', { name: path })}</span>
+      <button class="btn" onclick={() => update({ only: toggleIn(what.only, path, false) })}>{t('Take it off')}</button>
+    </div>
+  {/each}
+
   {#if browsing}
     {#if only}
-      <Tree mode="only" chosen={what.only} {covered} toggle={chooseOnly} close={() => (browsing = false)} />
+      <Tree mode="only" chosen={what.only} {leftOut} crossed={what.cross_mounts} {covered} toggle={chooseOnly} close={() => (browsing = false)} />
     {:else}
       <Tree
         mode="leave-out"
         chosen={what.leave_out}
+        crossed={mounts.filter(diskKept)}
         {covered}
         toggle={(p, on) => update({ leave_out: toggleIn(what.leave_out, p, on) })}
         close={() => (browsing = false)}
@@ -284,11 +306,19 @@
         <label class="check item">
           <input
             type="checkbox"
-            checked={what.cross_mounts.includes(m)}
+            checked={diskKept(m)}
+            disabled={diskChosen(m) || !diskReached(m)}
             onchange={(e) => update({ cross_mounts: toggleIn(what.cross_mounts, m, e.currentTarget.checked) })}
           />
-          <span class="grow">{m}</span>
-          {@render state(what.cross_mounts.includes(m))}
+          <span class="grow">
+            {m}
+            {#if diskChosen(m) && !what.only.includes(m)}
+              <span class="hint small muted">{t('only the folders you chose in it')}</span>
+            {:else if !diskChosen(m) && !diskReached(m)}
+              <span class="hint small muted">{t('in a place that is left out')}</span>
+            {/if}
+          </span>
+          {@render state(diskKept(m))}
         </label>
       {/each}
     </fieldset>
@@ -297,7 +327,7 @@
   <details>
     <summary class="small">{t('Leave out by pattern')}</summary>
     <div class="stack tight">
-      <label for="patterns" class="small muted">{t('One pattern per line, for example **/*.iso')}</label>
+      <label for="patterns" class="small muted">{t('One pattern per line, from your home folder: Videos/*.iso. Start it with **/ to look in every folder: **/*.iso')}</label>
       <textarea id="patterns" rows="3" bind:value={patternText} onblur={savePatterns} spellcheck="false"></textarea>
     </div>
   </details>

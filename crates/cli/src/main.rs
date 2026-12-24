@@ -332,11 +332,14 @@ fn run(cli: &Cli) -> Result<()> {
                 human(s.bytes),
                 human(done.uploaded)
             );
-            for path in &done.missing {
+            for path in &done.unsaved.missing {
                 println!("  not there, so not saved: {path}");
             }
+            for path in &done.unsaved.left_out {
+                println!("  left out by another choice, so not saved: {path}");
+            }
             for place in done.losses.iter().flat_map(|l| &l.places) {
-                println!("  {}: {} fewer files than in the backup before", place.path, place.files);
+                println!("  ~/{}: {} fewer files than in the backup before", place.path, place.files);
             }
             match done.check {
                 Some(true) => println!("  Checked: the backup is complete."),
@@ -433,11 +436,18 @@ fn run(cli: &Cli) -> Result<()> {
                 (r.existing, "items already existed and were left alone"),
                 (r.bad_names, "items had names that cannot be created and were skipped"),
                 (r.unknown, "items of a kind this version does not know were skipped"),
-                (r.xattr_failures, "extended attributes could not be set here"),
+                (r.xattr_failures, "permissions or extended attributes could not be set here"),
+                (r.failed, "items could not be restored; everything else was"),
             ] {
                 if count > 0 {
                     println!("  {count} {what}");
                 }
+            }
+            for (path, why) in &r.failures {
+                println!("    not restored: {path} ({why})");
+            }
+            if r.failed > 0 {
+                return Err(Error::Usage("the restore is not complete".into()));
             }
         }
         Command::Check { full } => {
@@ -457,7 +467,7 @@ fn run(cli: &Cli) -> Result<()> {
         Command::Forget { keep_months } => {
             let (dest, path) = destination(cli)?;
             let mut repo = open_dest(cli, dest.clone())?;
-            let n = xkyhold_app::forget(&mut repo, dest, path.as_deref(), *keep_months)?;
+            let n = xkyhold_app::forget(&mut repo, dest, path.as_deref(), *keep_months, true)?;
             println!("{n} old backups removed.");
         }
         Command::Status => {

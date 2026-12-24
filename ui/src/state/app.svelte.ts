@@ -73,7 +73,9 @@ export function explain(err: unknown): string {
     case 'read':
       return t('A folder could not be read. Check that it still exists.')
     case 'no-chosen':
-      return t('None of the folders you chose to save is there any more, so no backup was made. In Settings, choose again what to save.')
+      return t('None of the folders you chose can be saved, so no backup was made: they are gone, or another choice leaves them out. In Settings, choose again what to save.')
+    case 'settings':
+      return t('The settings file of XkyHold-lx is damaged: ~/.config/xkyhold-lx/config.toml. Move it to another folder, open XkyHold-lx again and connect to your backup with its password. Your backup is not affected.')
     case 'refused':
       return t('Google Drive refused the request. Your Drive may be full.')
     case 'network':
@@ -90,6 +92,10 @@ export function explain(err: unknown): string {
       return t('Another computer is using this backup right now. Try again in a few minutes.')
     case 'read-only':
       return t('This backup was made by XkyHold in a browser. You can restore from it, but new backups need a backup made by XkyHold-lx.')
+    case 'disk-full':
+      return t('The disk is full. Free some space on it, or use another one, and try again.')
+    case 'no-permission':
+      return t('XkyHold-lx may not write there. Choose another folder, or check its permissions and that the disk is not read-only.')
     case 'io':
     case 'not-found':
       return t('The backup could not be reached. If it is on a disk, check that the disk is connected.')
@@ -309,6 +315,8 @@ function finished(done: JobDone): void {
     ]
     if (num(s.missing) === 1) parts.push(t('1 folder you chose is missing.'))
     else if (num(s.missing) > 1) parts.push(t('{n} folders you chose are missing.', { n: num(s.missing) }))
+    if (num(s.left_out) === 1) parts.push(t('1 folder you chose is left out by another choice.'))
+    else if (num(s.left_out) > 1) parts.push(t('{n} folders you chose are left out by other choices.', { n: num(s.left_out) }))
     if (num(s.skipped) > 0) parts.push(t('{n} could not be read.', { n: fileCount(num(s.skipped)) }))
     if (num(s.forgotten) === 1) parts.push(t('1 old backup removed.'))
     else if (num(s.forgotten) > 1) parts.push(t('{n} old backups removed.', { n: num(s.forgotten) }))
@@ -321,6 +329,13 @@ function finished(done: JobDone): void {
     if (num(s.existing) > 0) parts.push(t('{n} already there were left as they were.', { n: num(s.existing) }))
     if (num(s.bad_names) + num(s.unknown) > 0)
       parts.push(t('{n} could not be restored here.', { n: num(s.bad_names) + num(s.unknown) }))
+    if (num(s.failed) > 0) {
+      const names = Array.isArray(s.failed_names) ? s.failed_names.join(', ') : ''
+      app.error = t('{n} could not be restored: {names}. Their data is damaged or missing in this backup, or the folder does not take them. Everything else was restored. An earlier backup may still have them.', {
+        n: num(s.failed),
+        names: num(s.failed) > 5 ? `${names}…` : names,
+      })
+    }
     app.notice = parts.join(' ')
     app.noticeFolder = typeof s.folder === 'string' ? s.folder : null
   } else if (s.ok) {

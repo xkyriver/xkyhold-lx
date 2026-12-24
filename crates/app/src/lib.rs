@@ -24,7 +24,7 @@ use xkyhold_core::losses::losses;
 use xkyhold_core::prune::{forget_older, prune, reachable};
 use xkyhold_core::repo::{Options, Repository};
 use xkyhold_core::restore::find;
-use xkyhold_core::rules::{Exclusions, PRESETS};
+use xkyhold_core::rules::{Exclusions, Matcher, PRESETS, Verdict};
 use xkyhold_core::snapshot::Snapshot;
 use xkyhold_core::time::{now_iso, now_ms, parse_iso};
 use xkyhold_core::tree::{Entry, EntryKind};
@@ -281,35 +281,71 @@ pub fn exclusions(home: &Path, what: &What, repo_path: Option<&Path>) -> Result<
     Ok(Exclusions {
         presets: what.presets.clone(),
         paths,
-        patterns: what.patterns.clone(),
+        patterns: what.patterns.iter().map(|p| pattern(home, p)).filter(|p| !p.is_empty()).collect(),
         cross_mounts: rel(&what.cross_mounts)?,
-        repository: repo_path.and_then(|p| inside_home(home, p).ok()),
+        repository: repo_path.and_then(|p| repository_inside(home, p)),
     })
 }
 
-/// Said instead of making a backup with nothing in it.
-pub const NO_CHOSEN: &str = "none of the chosen folders is there any more; choose again what to save";
+/// A pattern as the engine wants it, from the home folder and without
+/// slashes around it: people also write `~/Videos`, `/Videos` or `Videos/`.
+fn pattern(home: &Path, text: &str) -> String {
+    let text = text.trim();
+    let home = home.to_string_lossy();
+    let inside = text.strip_prefix(&*home).filter(|r| r.starts_with('/')).unwrap_or(text);
+    let mut rest = inside.strip_prefix('~').filter(|r| r.starts_with('/')).unwrap_or(inside);
+    while let Some(r) = rest.strip_prefix('/').or_else(|| rest.strip_prefix("./")) {
+        rest = r;
+    }
+    rest.trim_end_matches('/').to_owned()
+}
 
-/// The chosen items (`What::only`) that are not there: deleted, moved or
-/// renamed. One reached through a link counts too, as links are never
-/// followed. One that is there and cannot be read fails the backup instead.
-pub fn missing_chosen(home: &Path, only: &[String]) -> Result<Vec<String>> {
-    let mut missing = Vec::new();
-    for item in only {
+/// Where the repository is inside home, whatever links lead to either.
+fn repository_inside(home: &Path, repo: &Path) -> Option<Vec<u8>> {
+    let real = || inside_home(&home.canonicalize().ok()?, &repo.canonicalize().ok()?).ok();
+    real().or_else(|| inside_home(home, repo).ok())
+}
+
+/// Said instead of making a backup with nothing in it.
+pub const NO_CHOSEN: &str =
+    "none of the chosen folders can be saved: they are not there, or another choice leaves them out";
+
+/// The chosen items (`What::only`) that a backup would not save.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Unsaved {
+    /// Not there: deleted, moved or renamed. One reached through a link
+    /// counts too, as links are never followed. One that is there and cannot
+    /// be read fails the backup instead.
+    pub missing: Vec<String>,
+    /// Left out by a suggestion, a pattern, or what is always left out.
+    pub left_out: Vec<String>,
+}
+
+pub fn unsaved_chosen(home: &Path, what: &What, repo_path: Option<&Path>) -> Result<Unsaved> {
+    let matcher = Matcher::new(&exclusions(home, what, repo_path)?);
+    let gone =
+        |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory);
+    let mut unsaved = Unsaved::default();
+    for item in &what.only {
         let rel = PathBuf::from(std::ffi::OsString::from_vec(inside_home(home, Path::new(item))?));
-        let gone =
-            |e: &std::io::Error| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory);
-        let there = rel.ancestors().filter(|p| !p.as_os_str().is_empty()).all(|p| {
-            match std::fs::symlink_metadata(home.join(p)) {
-                Ok(meta) => p == rel || meta.is_dir(),
-                Err(e) => !gone(&e),
-            }
+        let steps: Vec<&Path> = rel.ancestors().filter(|p| !p.as_os_str().is_empty()).collect();
+        let there = steps.iter().all(|p| match std::fs::symlink_metadata(home.join(p)) {
+            Ok(meta) => *p == rel || meta.is_dir(),
+            Err(e) => !gone(&e),
         });
+        let ruled_out = |p: &&Path| {
+            let dir = home.join(p.parent().unwrap_or(Path::new("")));
+            let beside =
+                |name: &[u8]| dir.join(std::ffi::OsStr::from_bytes(name)).symlink_metadata().is_ok_and(|m| m.is_file());
+            matcher.check_beside(path_bytes(p), beside) == Verdict::LeaveOut || scan::marked_as_cache(&home.join(p))
+        };
         if !there {
-            missing.push(item.clone());
+            unsaved.missing.push(item.clone());
+        } else if steps.iter().any(ruled_out) {
+            unsaved.left_out.push(item.clone());
         }
     }
-    Ok(missing)
+    Ok(unsaved)
 }
 
 /// The outcome of [`run_backup`].
@@ -323,8 +359,8 @@ pub struct BackupDone {
     pub cleanup_error: Option<Error>,
     /// The first items that could not be read, relative to home.
     pub skipped_paths: Vec<String>,
-    /// Chosen items that are not there, so not in this backup.
-    pub missing: Vec<String>,
+    /// Chosen items that are not in this backup.
+    pub unsaved: Unsaved,
     /// Folders that lost many files since the backup before.
     pub losses: Option<Losses>,
     /// The check made after this backup, if one was due: was all well?
@@ -341,7 +377,7 @@ impl BackupDone {
             bytes: st.bytes,
             skipped: st.skipped,
             skipped_paths: self.skipped_paths.clone(),
-            missing: self.missing.clone(),
+            missing: self.unsaved.missing.clone(),
             losses: self.losses.clone(),
         }
     }
@@ -358,7 +394,7 @@ fn needs_repair(last: Option<&LastCheck>) -> bool {
 /// Is a check due? After one that failed always: the next backup repairs,
 /// and only a new check can say that it worked.
 fn check_due(last: Option<&LastCheck>, now: i64) -> bool {
-    needs_repair(last) || last.is_none_or(|c| parse_iso(&c.time).is_none_or(|t| now - t >= CHECK_EVERY_MS))
+    needs_repair(last) || last.is_none_or(|c| parse_iso(&c.time).is_none_or(|t| now - t >= CHECK_EVERY_MS || t > now))
 }
 
 /// Keeps the result of a check the person asked for. A quick check that went
@@ -393,14 +429,16 @@ fn repair_lost(repo: &mut Repo, dest: Arc<dyn Destination>, full: bool, cancel: 
         repo.load_index()?;
         let mut report = check(repo, false, cancel, &mut |_| {})?;
         // Something cannot be read, but no pack is known to be at fault.
-        let unexplained = !report.ok() && report.missing_packs.is_empty() && report.damaged_packs.is_empty();
+        let records = !report.damaged_index.is_empty() || !report.damaged_snapshots.is_empty();
+        let unexplained =
+            !report.ok() && !records && report.missing_packs.is_empty() && report.damaged_packs.is_empty();
         if (full || unexplained) && dest.list(Dir::Packs, false)?.iter().any(|p| p.sha256.is_none()) {
             report = check(repo, true, cancel, &mut |_| {})?;
         }
         repair(repo, &report)
     })();
     lock.release();
-    log(&format!("repaired the index: {} lost packs taken out", done?));
+    log(&format!("repaired the backup: {} lost packs or damaged records", done?));
     Ok(())
 }
 
@@ -408,7 +446,8 @@ fn repair_lost(repo: &mut Repo, dest: Arc<dyn Destination>, full: bool, cancel: 
 /// because only older ones need what is gone?
 fn newest_whole(repo: &Repo, report: &CheckReport, newest: Option<&Snapshot>) -> bool {
     let lost = report.missing_packs.len() + report.damaged_packs.len() + report.damaged_blobs;
-    let Some(snapshot) = newest.filter(|_| lost == 0) else { return false };
+    let records = report.damaged_index.len() + report.damaged_snapshots.len();
+    let Some(snapshot) = newest.filter(|_| lost + records == 0) else { return false };
     reachable(repo, std::slice::from_ref(snapshot)).is_ok_and(|ids| ids.iter().all(|id| repo.locate(id).is_some()))
 }
 
@@ -453,15 +492,19 @@ pub fn run_backup(
     } else {
         Some(what.only.iter().map(|p| inside_home(&home, Path::new(p))).collect::<Result<Vec<_>>>()?)
     };
-    let missing = missing_chosen(&home, &what.only)?;
-    if !missing.is_empty() {
-        log(&format!("chosen but not there: {}", missing.join(" | ")));
-        if missing.len() == what.only.len() {
-            return Err(Error::Usage(NO_CHOSEN.into()));
+    let unsaved = unsaved_chosen(&home, what, repo_path)?;
+    for (why, items) in [("not there", &unsaved.missing), ("left out", &unsaved.left_out)] {
+        if !items.is_empty() {
+            log(&format!("chosen but {why}: {}", items.join(" | ")));
         }
     }
+    if !what.only.is_empty() && unsaved.missing.len() + unsaved.left_out.len() == what.only.len() {
+        return Err(Error::Usage(NO_CHOSEN.into()));
+    }
+    let mounts = scan::uncrossed_mounts(&home, &what.only)?;
     // One backup at a time on this computer: the window, the timer, the CLI.
     let _here = schedule::LocalLock::take()?;
+    repo.confirm()?;
     let device = device();
     // Checks are kept for this computer's own backup only.
     let settings = Settings::load()?;
@@ -471,7 +514,8 @@ pub fn run_backup(
     // The repository counts uploads for as long as it is open.
     let sent_before = repo.uploaded_bytes;
     let mut full_again = false;
-    if needs_repair(last_check.as_ref()) {
+    // A damaged index is seen on opening: no need to wait for a check.
+    if !repo.damaged_index().is_empty() || needs_repair(last_check.as_ref()) {
         on_phase("repair");
         let full = last_check.as_ref().is_some_and(|c| c.full);
         match repair_lost(repo, dest.clone(), full, cancel) {
@@ -495,6 +539,7 @@ pub fn run_backup(
         options.parent = parent.as_ref();
         options.exclusions = exclusions;
         options.selection = selection;
+        options.mount_points = Some(mounts);
         options.cancel = cancel;
         let snapshot = backup(repo, &home, options, &mut |p| {
             if seen_issues != p.issues.len() {
@@ -535,17 +580,17 @@ pub fn run_backup(
     // Old backups are not removed while something is wrong with the new one,
     // or before the person has seen that files went missing: they may be the
     // only ones with what is gone.
-    let hold = checked == Some(false) || losses.is_some() || unseen || !missing.is_empty();
+    let hold = checked == Some(false) || losses.is_some() || unseen || !unsaved.missing.is_empty();
     let (forgotten, cleanup_error) = if keep_months == 0 || hold {
         (0, None)
     } else {
         on_phase("cleanup");
-        match forget(repo, dest, repo_path, keep_months) {
+        match forget(repo, dest, repo_path, keep_months, false) {
             Ok(n) => (n, None),
             Err(e) => (0, Some(e)),
         }
     };
-    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths, missing, losses, check: checked })
+    Ok(BackupDone { snapshot, uploaded, forgotten, cleanup_error, skipped_paths, unsaved, losses, check: checked })
 }
 
 /// Keeps the backup just made as this computer's last one. Losses found by an
@@ -620,6 +665,8 @@ fn set_password(repo: &Repo, dest: &Arc<dyn Destination>, new: &str) -> Result<(
     Repository::change_password(dest, &credential, new, DEFAULT_ARGON2)
 }
 
+/// With `leftovers`, data of backups that never finished goes even when no
+/// backup is old enough.
 /// Removes backups older than `keep_months` (always keeps the latest) and
 /// frees their space. Returns how many were removed.
 pub fn forget(
@@ -627,10 +674,12 @@ pub fn forget(
     dest: Arc<dyn Destination>,
     repo_path: Option<&Path>,
     keep_months: u32,
+    leftovers: bool,
 ) -> Result<usize> {
     let since = now_ms() - i64::from(keep_months) * MONTH_MS;
     let mut lock = Lock::acquire(dest, LockKind::Prune, &device())?;
-    let result = forget_older(repo, since).and_then(|n| if n > 0 { prune(repo, 0.5).map(|_| n) } else { Ok(0) });
+    let result =
+        forget_older(repo, since).and_then(|n| if n > 0 || leftovers { prune(repo, 0.5).map(|_| n) } else { Ok(0) });
     lock.release();
     let n = result?;
     if let Some(path) = repo_path {
@@ -747,6 +796,53 @@ mod tests {
     use super::*;
 
     const DAY: i64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn patterns_may_be_written_as_paths() {
+        let home = Path::new("/home/u");
+        for text in ["Videos", "Videos/", "/Videos", "~/Videos", "./Videos", " /home/u/Videos/ "] {
+            assert_eq!(pattern(home, text), "Videos", "{text}");
+        }
+        for text in ["**/*.iso", "~backup", "/home/user2/x", ".hidden"] {
+            assert_eq!(pattern(home, text), text.trim_start_matches('/'));
+        }
+    }
+
+    #[test]
+    fn a_repository_reached_through_a_link_is_still_inside_home() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        std::fs::create_dir_all(home.join("Disk/backup")).unwrap();
+        std::os::unix::fs::symlink("Disk", home.join("link")).unwrap();
+        std::os::unix::fs::symlink("home", tmp.path().join("other")).unwrap();
+        for (h, repo) in [
+            (home.clone(), home.join("link/backup")),
+            (tmp.path().join("other"), home.join("Disk/backup")),
+            (home.clone(), tmp.path().join("other/Disk/backup")),
+        ] {
+            assert_eq!(repository_inside(&h, &repo).unwrap(), b"Disk/backup");
+        }
+        assert_eq!(repository_inside(&home, tmp.path()), None);
+    }
+
+    #[test]
+    fn chosen_items_that_are_not_saved_are_named() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        for d in ["Downloads/x", "app/target", "Old", "tagged/in", ".cache", "Documents"] {
+            std::fs::create_dir_all(home.join(d)).unwrap();
+        }
+        std::fs::write(home.join("app/Cargo.toml"), "").unwrap();
+        std::fs::write(home.join("tagged/CACHEDIR.TAG"), xkyhold_core::rules::CACHEDIR_SIGNATURE).unwrap();
+        let list = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let out = ["Downloads/x", "app/target", "Old", "tagged/in", ".cache"];
+        let mut what = What { only: list(&["Documents", "Gone"]), ..Default::default() };
+        what.only.extend(list(&out));
+        what.presets = list(&["downloads", "rust-target"]);
+        what.patterns = list(&["Old/"]);
+        let unsaved = unsaved_chosen(home, &what, None).unwrap();
+        assert_eq!(unsaved, Unsaved { missing: list(&["Gone"]), left_out: list(&out) });
+    }
 
     #[test]
     fn a_chosen_folder_is_saved_even_if_it_was_left_out_before() {
@@ -872,6 +968,43 @@ mod tests {
     }
 
     /// Two users of one computer share a backup: each sees only its own.
+    #[test]
+    fn old_backups_go_and_the_rest_still_restores() {
+        use xkyhold_core::backup::{BackupOptions, backup};
+        use xkyhold_core::crypto::Argon2Params;
+        use xkyhold_core::destination::{Dir, MemoryDestination};
+        let fast = Argon2Params { memory_kib: 1024, iterations: 1, parallelism: 1 };
+        let dest: Arc<dyn Destination> = Arc::new(MemoryDestination::default());
+        let (mut repo, _) = Repository::create(dest.clone(), "pw", fast, "t".into(), Options::default()).unwrap();
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join("always"), "here").unwrap();
+        let save = |repo: &mut Repo, days: i64| {
+            std::fs::write(home.path().join("changes"), format!("{days} days ago")).unwrap();
+            let mut o = BackupOptions::new("pc".into(), xkyhold_core::time::iso(now_ms() - days * 86_400_000));
+            o.mount_points = Some(std::collections::HashSet::new());
+            backup(repo, home.path(), o, &mut |_| {}).unwrap();
+        };
+        for days in [400, 200, 80, 40, 1] {
+            save(&mut repo, days);
+        }
+        let packs = dest.list(Dir::Packs, true).unwrap().len();
+        assert_eq!(forget(&mut repo, dest.clone(), None, 12, false).unwrap(), 1);
+        assert_eq!(forget(&mut repo, dest.clone(), None, 12, false).unwrap(), 0);
+        assert_eq!(forget(&mut repo, dest.clone(), None, 3, false).unwrap(), 1);
+        assert_eq!(repo.list_snapshots().unwrap().len(), 3);
+        assert!(dest.list(Dir::Packs, true).unwrap().len() < packs);
+        assert!(check(&repo, true, None, &mut |_| {}).unwrap().ok());
+        // Nothing old, but a pack no backup finished with.
+        dest.put(Dir::Packs, &"a".repeat(64), b"half").unwrap();
+        forget(&mut repo, dest.clone(), None, 3, false).unwrap();
+        assert!(dest.get(Dir::Packs, &"a".repeat(64), None).is_ok());
+        assert_eq!(forget(&mut repo, dest.clone(), None, 3, true).unwrap(), 0);
+        assert!(dest.get(Dir::Packs, &"a".repeat(64), None).is_err());
+        // The newest stays, however old.
+        assert_eq!(forget(&mut repo, dest, None, 0, false).unwrap(), 2);
+        assert_eq!(repo.list_snapshots().unwrap().len(), 1);
+    }
+
     #[test]
     fn the_latest_backup_is_of_this_home() {
         use xkyhold_core::backup::{BackupOptions, backup};

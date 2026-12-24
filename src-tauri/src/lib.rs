@@ -44,6 +44,7 @@ impl From<Error> for UiError {
         let kind = match &e {
             // Errors from the glue that the UI words differently.
             Error::Usage(m) if m == xkyhold_app::NO_CHOSEN => "no-chosen",
+            Error::Usage(m) if m == xkyhold_app::settings::BROKEN_SETTINGS => "settings",
             Error::Usage(m) if m.contains("keyring") => "keyring",
             Error::Usage(m) if m.contains("Google client") => "no-client",
             Error::Usage(m) if m.contains("systemctl") => "systemd",
@@ -502,7 +503,7 @@ async fn backup_now(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
             "files": st.files, "bytes": st.bytes, "skipped": st.skipped,
             "changed": st.changed, "mounts": st.mounts, "uploaded": done.uploaded,
             "forgotten": done.forgotten, "cleanup_failed": done.cleanup_error.is_some(),
-            "check": done.check, "losses": done.losses.is_some(), "missing": done.missing.len(),
+            "check": done.check, "losses": done.losses.is_some(), "missing": done.unsaved.missing.len(), "left_out": done.unsaved.left_out.len(),
         }))
     })
 }
@@ -706,7 +707,12 @@ async fn restore_start(
         let r = restore(&s.repo, &entries, &target, &RestoreOptions { conflict, cancel: Some(cancel) }, &mut |r| {
             progress.send("restore", r.files, r.bytes, &r.current)
         })?;
+        for (path, why) in &r.failures {
+            xkyhold_app::log(&format!("not restored: {path}: {why}"));
+        }
+        let names: Vec<_> = r.failures.iter().take(5).map(|(path, _)| path).collect();
         Ok(json!({
+            "failed": r.failed, "failed_names": names,
             "files": r.files, "bytes": r.bytes, "folders": r.folders, "existing": r.existing,
             "bad_names": r.bad_names, "unknown": r.unknown, "xattr_failures": r.xattr_failures,
             "folder": target.display().to_string(),
@@ -922,10 +928,10 @@ async fn folders(path: String) -> Res<Vec<FolderInfo>> {
         .collect())
 }
 
-/// The chosen folders that are not there any more.
+/// The chosen folders that a backup would not save.
 #[tauri::command]
-async fn missing_chosen(only: Vec<String>) -> Res<Vec<String>> {
-    Ok(xkyhold_app::missing_chosen(&xkyhold_app::home()?, &only)?)
+async fn unsaved_chosen(what: What) -> Res<xkyhold_app::Unsaved> {
+    Ok(xkyhold_app::unsaved_chosen(&xkyhold_app::home()?, &what, None)?)
 }
 
 #[tauri::command]
@@ -1112,7 +1118,7 @@ pub fn run() {
             set_remember,
             forget_computer,
             folders,
-            missing_chosen,
+            unsaved_chosen,
             mounts,
             count_sizes,
             open_folder,

@@ -221,29 +221,30 @@ fn checks_repairs_and_notices_missing_files() {
 
 #[test]
 fn repairs_a_damaged_pack() {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().join("home");
-    let repo = home.join("Backups/XkyHold/test");
-    std::fs::create_dir_all(&home).unwrap();
-    let run = configured(&home);
-    // One pack is damaged. In the largest (file data) only a full check sees
-    // it, and a quick one that goes well must not hide it; in the smallest
-    // (folder lists) a quick check fails without knowing which pack it is.
-    let mut seed = 1u32;
-    let noise = |_| {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (seed >> 24) as u8
-    };
-    std::fs::write(home.join("noise"), (0..300_000).map(noise).collect::<Vec<u8>>()).unwrap();
-    run(&["backup"], true);
-    for largest in [true, false] {
+    for largest in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let repo = home.join("Backups/XkyHold/test");
+        std::fs::create_dir_all(&home).unwrap();
+        let run = configured(&home);
+        // One pack is damaged. In the largest (file data) only a full check sees
+        // it, and a quick one that goes well must not hide it; in the smallest
+        // (folder lists) a quick check fails without knowing which pack it is.
+        let mut seed = 1u32;
+        let noise = |_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        std::fs::write(home.join("noise"), (0..300_000).map(noise).collect::<Vec<u8>>()).unwrap();
+        run(&["backup"], true);
         let mut all = Vec::new();
         packs(&repo.join("packs"), &mut all);
         all.sort_by_key(|p| std::fs::metadata(p).unwrap().len());
         let pack = if largest { all.pop().unwrap() } else { all.remove(0) };
         let mut data = std::fs::read(&pack).unwrap();
-        let middle = data.len() / 2;
-        data[middle] ^= 1;
+        // In the noise, or in the first folder list.
+        let hit = if largest { data.len() / 2 } else { 20 };
+        data[hit] ^= 1;
         std::fs::write(&pack, data).unwrap();
         if largest {
             run(&["check", "--full"], false);
@@ -287,6 +288,41 @@ fn a_chosen_folder_that_is_gone_is_said() {
     let before = text(&cli(&home, &["snapshots"]));
     let out = command(&home, &["backup", "--only", "Photos", "--only", "Documents/a/x"]).output().unwrap();
     let error = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success() && error.contains("none of the chosen folders"), "{error}");
+    assert!(!out.status.success() && error.contains("none of the chosen folders can be saved"), "{error}");
     assert_eq!(text(&cli(&home, &["snapshots"])), before, "no empty backup");
+}
+
+/// Other disks inside home are left out unless ticked, but a chosen folder on
+/// one is saved. Needs to mount a disk, in a namespace of its own: skipped
+/// where the system does not let a normal user do it.
+#[test]
+fn a_chosen_folder_on_another_disk_is_saved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().join("home");
+    for d in ["Documents", "Disk"] {
+        std::fs::create_dir_all(home.join(d)).unwrap();
+    }
+    cli(&home, &["init"]);
+    let run = |script: &str| {
+        let base = command(&home, &[]);
+        let mut unshare = Command::new("unshare");
+        unshare.args(["-Um", "--map-current-user", "--keep-caps", "sh", "-ec", script]);
+        for (k, v) in base.get_envs() {
+            v.map(|v| unshare.env(k, v));
+        }
+        unshare.env("CLI", base.get_program()).current_dir(&home).output()
+    };
+    if !run("mount -t tmpfs t Disk").is_ok_and(|o| o.status.success()) {
+        eprintln!("skipped: no mounts for a normal user here");
+        return;
+    }
+    let out = run("mount -t tmpfs t Disk; mkdir Disk/Photos; echo x >Disk/Photos/beach; echo y >Disk/other
+        $CLI backup --only Disk/Photos; $CLI ls latest Disk; $CLI ls latest Disk/Photos
+        echo ---; $CLI backup; $CLI ls latest Disk")
+    .unwrap();
+    let said = text(&out);
+    assert!(out.status.success(), "{said}{}", String::from_utf8_lossy(&out.stderr));
+    let (chosen, whole) = said.split_once("---").unwrap();
+    assert!(chosen.contains("beach") && !chosen.contains("other"), "{said}");
+    assert!(!whole.contains("Photos") && whole.contains("1 other disks"), "{said}");
 }

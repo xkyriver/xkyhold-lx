@@ -3,13 +3,13 @@
 //! suggested exclusion would save. Never follows symbolic links.
 
 use std::collections::{HashMap, HashSet};
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use xkyhold_core::backup::mount_points;
-use xkyhold_core::rules::{DEFAULTS, PRESETS, Preset, glob_match};
+use xkyhold_core::rules::{CACHEDIR_SIGNATURE, DEFAULTS, PRESETS, Preset, glob_match};
 use xkyhold_core::{Error, Result};
 
 /// Top-level folders that cloud storage apps keep in sync. They are backed
@@ -37,6 +37,42 @@ fn always_out(rel: &[u8]) -> bool {
     DEFAULTS.iter().flat_map(|(_, patterns)| patterns.iter()).any(|p| glob_match(p.as_bytes(), rel))
 }
 
+/// A program marked this folder as a cache (CACHEDIR.TAG): never saved.
+pub fn marked_as_cache(dir: &Path) -> bool {
+    use std::io::Read;
+    let tag = dir.join("CACHEDIR.TAG");
+    let mut head = vec![0u8; CACHEDIR_SIGNATURE.len()];
+    tag.symlink_metadata().is_ok_and(|m| m.is_file())
+        && std::fs::File::open(tag).is_ok_and(|mut f| f.read_exact(&mut head).is_ok())
+        && head == CACHEDIR_SIGNATURE
+}
+
+/// The mount points below home, written from `home`: the kernel names them
+/// by the real path, and home may be reached through a link.
+fn mounts_of(home: &Path) -> HashSet<Vec<u8>> {
+    let real = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
+    mount_points()
+        .into_iter()
+        .filter_map(|m| {
+            let rel = Path::new(std::ffi::OsStr::from_bytes(&m)).strip_prefix(&real).ok()?;
+            (!rel.as_os_str().is_empty()).then(|| home.join(rel).into_os_string().into_vec())
+        })
+        .collect()
+}
+
+/// The disks inside home that a backup stops at unless they are ticked. A
+/// chosen folder on another disk, or the disk itself, is saved without that.
+pub fn uncrossed_mounts(home: &Path, only: &[String]) -> Result<HashSet<Vec<u8>>> {
+    let mut mounts = mounts_of(home);
+    for item in only {
+        let rel = crate::inside_home(home, Path::new(item))?;
+        for step in Path::new(std::ffi::OsStr::from_bytes(&rel)).ancestors() {
+            mounts.remove(home.join(step).as_os_str().as_bytes());
+        }
+    }
+    Ok(mounts)
+}
+
 /// The suggestions that match `rel`, an item directly inside `dir`.
 fn presets_of<'a>(dir: &'a Path, rel: &'a [u8]) -> impl Iterator<Item = &'static Preset> + 'a {
     PRESETS.iter().filter(move |p| {
@@ -53,7 +89,7 @@ fn join(parent: &[u8], name: &[u8]) -> Vec<u8> {
 pub fn folders(home: &Path, rel: &str) -> Result<Vec<Folder>> {
     let rel_path = crate::inside_home(home, Path::new(rel))?;
     let dir = home.join(Path::new(std::ffi::OsStr::from_bytes(&rel_path)));
-    let mounts = mount_points();
+    let mounts = mounts_of(home);
     let mut out = Vec::new();
     let read = std::fs::read_dir(&dir).map_err(|e| Error::Read { path: dir.display().to_string(), source: e })?;
     for entry in read.flatten() {
@@ -69,7 +105,7 @@ pub fn folders(home: &Path, rel: &str) -> Result<Vec<Folder>> {
             text_name: std::str::from_utf8(name).is_ok(),
             mount: mounts.contains(entry.path().as_os_str().as_bytes()),
             cloud: rel_path.is_empty() && CLOUD_FOLDERS.iter().any(|c| c.as_bytes() == name),
-            always_out: always_out(&child),
+            always_out: always_out(&child) || marked_as_cache(&entry.path()),
             presets: presets_of(&dir, &child).map(|p| p.id).collect(),
         });
     }
@@ -80,7 +116,7 @@ pub fn folders(home: &Path, rel: &str) -> Result<Vec<Folder>> {
 /// Disks and other file systems mounted inside home, relative to it.
 pub fn mounts_inside(home: &Path) -> Vec<String> {
     let prefix = [home.as_os_str().as_bytes(), b"/"].concat();
-    let mut found: Vec<String> = mount_points()
+    let mut found: Vec<String> = mounts_of(home)
         .into_iter()
         .filter_map(|m| m.strip_prefix(prefix.as_slice()).map(|r| String::from_utf8_lossy(r).into_owned()))
         .filter(|r| !r.is_empty())
@@ -93,7 +129,7 @@ pub fn mounts_inside(home: &Path) -> Vec<String> {
 /// whole home folder once (minus what is always left out and other disks),
 /// so it runs in the background and stops when `cancel` is set.
 pub fn preset_sizes(home: &Path, cancel: &AtomicBool) -> Result<HashMap<&'static str, u64>> {
-    let mounts: HashSet<Vec<u8>> = mount_points();
+    let mounts: HashSet<Vec<u8>> = mounts_of(home);
     let mut sizes: HashMap<&'static str, u64> = PRESETS.iter().map(|p| (p.id, 0)).collect();
     let mut stack: Vec<Vec<u8>> = vec![Vec::new()];
     while let Some(rel) = stack.pop() {

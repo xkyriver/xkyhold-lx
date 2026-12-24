@@ -77,8 +77,10 @@ fn interval(automatic: &str) -> Option<i64> {
     }
 }
 
+/// None for no time, and for one in the future: the clock was wrong then,
+/// and waiting for it to pass could stop backups for years.
 fn since(time: Option<&str>, now: i64) -> Option<i64> {
-    time.and_then(parse_iso).map(|t| now - t)
+    time.and_then(parse_iso).map(|t| now - t).filter(|&t| t >= -HOUR)
 }
 
 pub fn due(s: &Settings, now: i64) -> Due {
@@ -125,7 +127,7 @@ fn days_ago(elapsed: i64) -> i64 {
 
 fn remind(s: &Settings, now: i64) -> bool {
     let pt = portuguese(s);
-    let days = since(s.last_backup.as_ref().map(|l| l.time.as_str()), now).map(days_ago);
+    let days = s.last_backup.as_ref().map(|l| since(Some(&l.time), now).map_or(1, days_ago));
     let body = match (days, pt) {
         (None, false) => "You have not made a backup yet. Open XkyHold-lx to make one.".to_owned(),
         (None, true) => "Ainda não fizeste nenhuma cópia de segurança. Abre o XkyHold-lx para fazer uma.".to_owned(),
@@ -156,13 +158,19 @@ fn problem_text(e: &Error, pt: bool) -> &'static str {
             "O XkyHold-lx precisa de guardar a chave da cópia neste computador. Nas Definições, assinala «Abrir esta cópia neste computador sem a palavra-passe»."
         }
         (Error::Usage(m), false) if m == crate::NO_CHOSEN => {
-            "None of the folders you chose to save is there any more. In Settings, choose again what to save."
+            "None of the folders you chose can be saved: they are gone, or another choice leaves them out. In Settings, choose again what to save."
         }
         (Error::Usage(m), true) if m == crate::NO_CHOSEN => {
-            "Nenhuma das pastas que escolheste guardar existe. Nas Definições, volta a escolher o que guardar."
+            "Nenhuma das pastas que escolheste pode ser guardada: já não existem, ou outra escolha deixa-as de fora. Nas Definições, volta a escolher o que guardar."
         }
         (Error::Session(_), false) => "Your Google session expired. Open XkyHold-lx and sign in again.",
         (Error::Session(_), true) => "A tua sessão Google expirou. Abre o XkyHold-lx e entra de novo.",
+        (Error::Io(_), false) if e.kind() == "disk-full" => {
+            "The disk with your backup is full. Free some space on it. What is in the “trash” folder inside the backup is no longer needed and can be deleted."
+        }
+        (Error::Io(_), true) if e.kind() == "disk-full" => {
+            "O disco da tua cópia de segurança está cheio. Liberta espaço nele. O que está na pasta «trash», dentro da cópia, já não é preciso e pode ser apagado."
+        }
         (Error::Io(_) | Error::NotFound(_), false) => {
             "The backup could not be reached. If it is on a disk, connect it: the next automatic backup runs by itself."
         }
@@ -178,15 +186,16 @@ fn problem_text(e: &Error, pt: bool) -> &'static str {
 
 const NEEDS_KEY: &str = "the backup's key is not in the keyring";
 
-/// Problems are shown at most once a day. A network that is down is only
-/// worth a message when backups have been failing for two days.
+/// Problems are shown at most once a day. A network that is down, or another
+/// computer busy with the same backup, is only worth a message when backups
+/// have been failing for two days.
 fn report_problem(e: &Error, s: &Settings, now: i64) {
     crate::log(&format!("automatic backup failed: {} ({e})", e.kind()));
     if since(s.last_problem.as_deref(), now).is_some_and(|p| p < 20 * HOUR) {
         return;
     }
     let last = since(s.last_backup.as_ref().map(|l| l.time.as_str()), now);
-    if matches!(e, Error::Network(_)) && last.is_some_and(|l| l < 2 * DAY) {
+    if matches!(e, Error::Network(_) | Error::Busy) && last.is_some_and(|l| l < 2 * DAY) {
         return;
     }
     let pt = portuguese(s);
@@ -210,20 +219,26 @@ fn missing_is_news(missing: &[String], s: &Settings, now: i64) -> bool {
     missing.iter().any(|p| long_ago || !last.missing.contains(p))
 }
 
+/// The same for damaged data: until it is repaired, every backup checks.
+fn damage_is_news(s: &Settings, now: i64) -> bool {
+    let long_ago = since(s.last_backup.as_ref().map(|l| l.time.as_str()), now).is_none_or(|t| t >= 20 * HOUR);
+    long_ago || s.last_check.as_ref().is_none_or(|c| c.ok)
+}
+
 fn report_done(done: &BackupDone, s: &Settings) {
     let st = &done.snapshot.stats;
     let pt = portuguese(s);
     crate::log(&format!("automatic backup done: {} files, {} sent", st.files, done.uploaded));
     // What is wrong first: one message for each backup.
-    if done.check == Some(false) {
+    if done.check == Some(false) && damage_is_news(s, now_ms()) {
         let body = if pt {
             "Uma verificação encontrou dados danificados ou em falta. Abre o XkyHold-lx para veres o que fazer."
         } else {
             "A check found damaged or missing data. Open XkyHold-lx to see what to do."
         };
         notify(if pt { "A tua cópia de segurança tem um problema" } else { "Your backup has a problem" }, body);
-    } else if missing_is_news(&done.missing, s, now_ms()) {
-        let names = done.missing.join(", ");
+    } else if missing_is_news(&done.unsaved.missing, s, now_ms()) {
+        let names = done.unsaved.missing.join(", ");
         let body = if pt {
             format!(
                 "Não estão na tua pasta pessoal, por isso não foram guardadas: {names}. Abre o XkyHold-lx para veres."
@@ -236,7 +251,7 @@ fn report_done(done: &BackupDone, s: &Settings) {
             &body,
         );
     } else if let Some(losses) = &done.losses {
-        let names: Vec<_> = losses.places.iter().map(|p| p.path.as_str()).collect();
+        let names: Vec<_> = losses.places.iter().map(|p| format!("~/{}", p.path)).collect();
         let body = if pt {
             format!(
                 "Muito menos ficheiros do que na cópia anterior: {}. Abre o XkyHold-lx para veres.",
@@ -251,15 +266,10 @@ fn report_done(done: &BackupDone, s: &Settings) {
         );
     } else if st.skipped > 0 {
         let body = if pt {
-            format!(
-                "Não foi possível ler {} e ficaram fora desta cópia.",
-                plural(st.skipped as i64, "ficheiro", "ficheiros")
-            )
+            let n = plural(st.skipped as i64, "ficheiro", "ficheiros");
+            format!("Fora desta cópia, por não ser possível ler: {n}.")
         } else {
-            format!(
-                "{} could not be read and were left out of this backup.",
-                plural(st.skipped as i64, "file", "files")
-            )
+            format!("Left out of this backup, as unreadable: {}.", plural(st.skipped as i64, "file", "files"))
         };
         notify(if pt { "Cópia automática concluída" } else { "Automatic backup done" }, &body);
     } else if s.notify_success {
@@ -290,10 +300,32 @@ fn backup_now(s: &Settings) -> Result<BackupDone> {
     Ok(done)
 }
 
+/// Settings that cannot be read stop every backup and reminder: said once a
+/// day. The settings cannot remember when, so a file does.
+fn report_settings() {
+    let pt = portuguese(&Settings::default());
+    let told = xdg("XDG_STATE_HOME", ".local/state").ok().map(|d| d.join("settings-problem"));
+    let recent = told.as_ref().and_then(|p| p.metadata().ok()?.modified().ok()?.elapsed().ok());
+    if recent.is_some_and(|t| t.as_secs() < 20 * 3600) {
+        return;
+    }
+    let shown = notify(
+        if pt { "A cópia automática não correu" } else { "The automatic backup could not run" },
+        if pt {
+            "Não foi possível ler as definições do XkyHold-lx. Abre-o para veres o que se passa."
+        } else {
+            "The settings of XkyHold-lx could not be read. Open it to see what is wrong."
+        },
+    );
+    if let Some(path) = told.filter(|_| shown) {
+        let _ = std::fs::write(path, "");
+    }
+}
+
 /// The hourly run. Returns an error only for the journal; the user hears
 /// about problems through a notification.
 pub fn run_scheduled() -> Result<()> {
-    let s = Settings::load()?;
+    let s = Settings::load().inspect_err(|_| report_settings())?;
     let now = now_ms();
     match due(&s, now) {
         Due::Nothing => Ok(()),
@@ -511,6 +543,20 @@ mod tests {
     }
 
     #[test]
+    fn damage_is_not_told_every_hour() {
+        let now = parse_iso("2026-12-24T12:00:00.000Z").unwrap();
+        let mut s = settings("hourly", Some(1), now);
+        assert!(damage_is_news(&s, now));
+        let check = |ok| Some(crate::LastCheck { time: iso(now - HOUR), ok, full: false, newest_ok: ok });
+        s.last_check = check(true);
+        assert!(damage_is_news(&s, now));
+        s.last_check = check(false);
+        assert!(!damage_is_news(&s, now));
+        s.last_backup.as_mut().unwrap().time = iso(now - 24 * HOUR);
+        assert!(damage_is_news(&s, now));
+    }
+
+    #[test]
     fn decides_what_is_due() {
         let now = parse_iso("2026-11-14T12:00:00.000Z").unwrap();
         assert_eq!(due(&settings("daily", None, now), now), Due::Backup);
@@ -529,6 +575,8 @@ mod tests {
         assert_eq!(due(&s, now), Due::Nothing);
         s.remind_days = 0;
         assert_eq!(due(&s, now), Due::Nothing);
+        // The clock was ahead at the last backup: do not wait for that day.
+        assert_eq!(due(&settings("daily", Some(-300), now), now), Due::Backup);
         // Nothing set up: nothing to do.
         assert_eq!(due(&Settings::default(), now), Due::Nothing);
     }

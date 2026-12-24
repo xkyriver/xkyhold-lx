@@ -5585,7 +5585,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-core"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de034bd#de034bd4245e64aa252dee87d9f397931b287d1a"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=39c10fd#39c10fd340d78afe7755168d17d7613d3a815f3f"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -5609,7 +5609,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-dest-drive"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de034bd#de034bd4245e64aa252dee87d9f397931b287d1a"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=39c10fd#39c10fd340d78afe7755168d17d7613d3a815f3f"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
@@ -5623,7 +5623,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-dest-local"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de034bd#de034bd4245e64aa252dee87d9f397931b287d1a"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=39c10fd#39c10fd340d78afe7755168d17d7613d3a815f3f"
 dependencies = [
  "xkyhold-core",
 ]
@@ -5660,7 +5660,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-secrets"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de034bd#de034bd4245e64aa252dee87d9f397931b287d1a"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=39c10fd#39c10fd340d78afe7755168d17d7613d3a815f3f"
 dependencies = [
  "keyring-core",
  "windows-native-keyring-store",

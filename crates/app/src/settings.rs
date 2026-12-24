@@ -158,6 +158,9 @@ pub fn path() -> Result<PathBuf> {
 /// several threads (a choice in Settings while a backup records its end).
 static UPDATING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// The settings file is there, but it is not one.
+pub const BROKEN_SETTINGS: &str = "the settings file (xkyhold-lx/config.toml in the config folder) is damaged: move it away and connect to the backup again";
+
 impl Settings {
     /// Loads, changes and saves the settings as one step.
     pub fn update(change: impl FnOnce(&mut Settings) -> Result<()>) -> Result<Settings> {
@@ -170,7 +173,10 @@ impl Settings {
 
     pub fn load() -> Result<Self> {
         match std::fs::read_to_string(path()?) {
-            Ok(text) => toml::from_str(&text).map_err(|e| Error::Format(format!("config.toml: {e}"))),
+            Ok(text) => toml::from_str(&text).map_err(|e| {
+                crate::log(&format!("config.toml: {e}"));
+                Error::Usage(BROKEN_SETTINGS.into())
+            }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(e) => Err(e.into()),
         }
@@ -182,7 +188,12 @@ impl Settings {
         let dir = path.parent().expect("has a parent");
         std::fs::create_dir_all(dir)?;
         let tmp = dir.join(".config.toml.tmp");
-        std::fs::write(&tmp, toml::to_string(self).map_err(|e| Error::Format(e.to_string()))?)?;
+        let text = toml::to_string(self).map_err(|e| Error::Format(e.to_string()))?;
+        // On the disk before it takes the place of the old one: a power cut
+        // must not leave an empty file, which reads as "nothing set up".
+        let mut file = std::fs::File::create(&tmp)?;
+        std::io::Write::write_all(&mut file, text.as_bytes())?;
+        file.sync_all()?;
         std::fs::rename(&tmp, &path)?;
         Ok(())
     }
