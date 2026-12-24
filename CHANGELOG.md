@@ -19,6 +19,9 @@
 - If the disk with the backup is unplugged while the app is open, the backup
   stops and says so. Before, it could make a new, useless folder in the same
   place and say it was done.
+- The same when the backup's folder in Google Drive was moved to the trash
+  while the app was open.
+- The command line can create a backup in Google Drive again (`init`).
 - Restoring goes on past a file it cannot restore, and names it. Before, the
   first one stopped everything.
 - Damage to one stored file no longer costs the files next to it, and a

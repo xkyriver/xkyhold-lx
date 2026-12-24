@@ -89,7 +89,7 @@ export function explain(err: unknown): string {
     case 'not-empty':
       return t('This folder has other files in it. Choose an empty folder or a new one.')
     case 'busy':
-      return t('Another computer is using this backup right now. Try again in a few minutes.')
+      return t('Another computer is using this backup, or one was cut off less than half an hour ago. Try again in a while.')
     case 'read-only':
       return t('This backup was made by XkyHold in a browser. You can restore from it, but new backups need a backup made by XkyHold-lx.')
     case 'disk-full':

@@ -553,6 +553,10 @@ pub fn run_backup(
     })();
     lock.release();
     let (snapshot, parent) = result?;
+    // Thrown away or unplugged meanwhile: then this backup is not one.
+    if let Err(e @ Error::NotFound(_)) = repo.confirm() {
+        return Err(e);
+    }
     if !skipped_paths.is_empty() {
         log(&format!("{} could not be read: {}", snapshot.stats.skipped, skipped_paths.join(" | ")));
     }

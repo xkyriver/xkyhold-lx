@@ -269,7 +269,9 @@ fn run(cli: &Cli) -> Result<()> {
             }
         }
         Command::Init => {
-            let (dest, _) = destination(cli)?;
+            let settings = Settings::load()?;
+            let (target, _) = target(cli, &settings)?;
+            let (dest, _) = xkyhold_app::new_destination(&target, &settings, cli.limit_upload)?;
             let password = ask("New password: ", "XKYHOLD_LX_PASSWORD")?;
             if std::env::var("XKYHOLD_LX_PASSWORD").is_err() && *ask("Repeat it: ", "-")? != *password {
                 return Err(Error::Usage("the passwords are different".into()));
