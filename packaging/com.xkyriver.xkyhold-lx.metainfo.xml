@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.7" date="2026-12-24">
+      <description>
+        <p>Data that disappears from Google Drive while the app is open is now noticed and sent again.</p>
+        <p xml:lang="pt-PT">Os dados que desapareçam do Google Drive com a app aberta passam a ser detetados e enviados outra vez.</p>
+      </description>
+    </release>
     <release version="1.0.6" date="2026-12-24">
       <description>
         <p>Choosing what to save is clearer: ticked always means it goes into the backup.</p>

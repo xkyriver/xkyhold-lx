@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.7 — 2026-12-24
 
 - Data that disappears from Google Drive while the app stays open is now
   noticed: the check reports it and the next backup sends it again.
