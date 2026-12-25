@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- "Keep both" could restore two files under the same new name, so that one of
+  them was lost: when an earlier "(restored)" copy was in the backup too, or
+  with very long names. Each now gets its own.
+
 ## 1.0.9 — 2026-12-24
 
 - With "Only some folders", a chosen folder that was deleted, moved or renamed

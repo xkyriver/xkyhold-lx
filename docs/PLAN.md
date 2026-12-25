@@ -435,6 +435,11 @@ No repositório `xkyhold`, commit `935c1a3` (só local; o push e o deploy são d
   - **A wd fica para outra ocasião**, por decisão do proprietário no mesmo dia. A levar: tudo o que está em 1.0.9 no `CHANGELOG.md`, o `rev` do motor `27be44f`, `restore/windows.rs` (ainda pára na primeira falha), padrões com `\` e o comprimento dos nomes em "guardar os dois".
 - **v1.0.1 publicada a 14/11/2026** (com o "Sim, publica 1.0.1" do proprietário): etiqueta `v1.0.1` em `4fa5bdb`, release https://github.com/xkyriver/xkyhold-lx/releases/tag/v1.0.1 com os três pacotes e o `SHA256SUMS`. No computador do proprietário, o XkyHold-lx é instalado e atualizado pelo AppMan (`~/Applications/xkyhold-lx`); `appman -u xkyhold-lx` passou para a 1.0.1 (o ficheiro confere com o `SHA256SUMS`) e o temporizador continua no mesmo caminho e corre bem.
 
+### Correções levadas para o Windows (25/12/2026)
+
+- As correções da 1.0.9 estão na XkyHold-wd, em commits locais por enviar; registo no `docs/PLAN.md` de lá.
+- **Falha encontrada pelo caminho, também na 1.0.9 publicada:** com "Manter os dois", dois itens da mesma pasta podiam ficar com o mesmo nome novo, e um perdia-se sem aviso. Corrigida no motor `3d1545c` (local, por enviar). Falta à lx passar o `rev` para esse commit e publicar uma versão.
+
 ## 8. Questões em aberto
 
 1. ~~Repositório GitHub~~: **decidido pelo proprietário a 14/11/2026:** privado desde já (com o "sim" dele no momento de o criar), público na release v1.0.0.
