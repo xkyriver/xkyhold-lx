@@ -5566,7 +5566,7 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-app"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "minisign-verify",
  "serde",
@@ -5585,7 +5585,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-core"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=27be44f#27be44fa68e4e02ac4641cda0cf703c38cc29a79"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=3d1545c#3d1545c589843759fdae1059f92f3f39781dd843"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -5609,7 +5609,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-dest-drive"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=27be44f#27be44fa68e4e02ac4641cda0cf703c38cc29a79"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=3d1545c#3d1545c589843759fdae1059f92f3f39781dd843"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
@@ -5623,14 +5623,14 @@ dependencies = [
 [[package]]
 name = "xkyhold-dest-local"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=27be44f#27be44fa68e4e02ac4641cda0cf703c38cc29a79"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=3d1545c#3d1545c589843759fdae1059f92f3f39781dd843"
 dependencies = [
  "xkyhold-core",
 ]
 
 [[package]]
 name = "xkyhold-lx"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -5646,7 +5646,7 @@ dependencies = [
 
 [[package]]
 name = "xkyhold-lx-cli"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "clap",
  "rpassword",
@@ -5660,7 +5660,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-secrets"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=27be44f#27be44fa68e4e02ac4641cda0cf703c38cc29a79"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=3d1545c#3d1545c589843759fdae1059f92f3f39781dd843"
 dependencies = [
  "keyring-core",
  "windows-native-keyring-store",

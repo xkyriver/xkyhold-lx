@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.10 — 2026-12-25
 
 - "Keep both" could restore two files under the same new name, so that one of
   them was lost: when an earlier "(restored)" copy was in the backup too, or
