@@ -438,7 +438,8 @@ No repositório `xkyhold`, commit `935c1a3` (só local; o push e o deploy são d
 ### Correções levadas para o Windows (25/12/2026)
 
 - As correções da 1.0.9 estão na XkyHold-wd, em commits locais por enviar; registo no `docs/PLAN.md` de lá.
-- **Falha encontrada pelo caminho, também na 1.0.9 publicada:** com "Manter os dois", dois itens da mesma pasta podiam ficar com o mesmo nome novo, e um perdia-se sem aviso. Corrigida no motor `3d1545c` (local, por enviar). Falta à lx passar o `rev` para esse commit e publicar uma versão.
+- **Falha encontrada pelo caminho, também na 1.0.9 publicada:** com "Manter os dois", dois itens da mesma pasta podiam ficar com o mesmo nome novo, e um perdia-se sem aviso. Corrigida no motor `3d1545c` (enviado).
+- **Versão 1.0.10 preparada, por assinar e publicar:** motor `3d1545c`, pacotes de Debian 12 em `target/debian12/bundle/`. Visto: `.deb` e `.rpm` instalam em contentores e dizem a versão; o AppImage fez a cópia automática numa pasta inventada; o restauro com "Manter os dois" pela linha de comandos guardou os três ficheiros.
 
 ## 8. Questões em aberto
 
