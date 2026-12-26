@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.14 — 2026-12-26
 
 - The top of the window always shows the Google account your backup is in, or
   its folder. Clicking the account lets you sign out or move to another one.

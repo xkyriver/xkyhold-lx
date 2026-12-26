@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.14" date="2026-12-26">
+      <description>
+        <p>The Google account of your backup is always in sight, and you can move to another account without losing the one you have until the new backup is ready.</p>
+        <p xml:lang="pt-PT">A conta Google da tua cópia está sempre à vista, e podes mudar para outra sem perder a que tens até a cópia nova estar pronta.</p>
+      </description>
+    </release>
     <release version="1.0.13" date="2026-12-26">
       <description>
         <p>Opens faster with Google Drive, Restore no longer keeps you waiting, and the notice of a new version says what it brings and how important it is.</p>
