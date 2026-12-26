@@ -400,4 +400,5 @@ export const ptPT: Record<string, string> = {
   '1 selected': '1 selecionado',
   '{n} selected': '{n} selecionados',
   'Restore to another place': 'Restaurar noutro sítio',
+  '{when}, an older backup lost data': '{when}, uma cópia antiga perdeu dados',
 }

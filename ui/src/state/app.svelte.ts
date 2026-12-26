@@ -453,7 +453,8 @@ export function checkSummary(): string {
   if (app.job?.kind === 'check') return t('Checking…')
   if (!last) return t('Not checked yet')
   const when = formatWhen(last.time)
-  return last.ok ? t('{when}, no problems', { when }) : t('{when}, problems found', { when })
+  if (last.ok) return t('{when}, no problems', { when })
+  return last.newest_ok ? t('{when}, an older backup lost data', { when }) : t('{when}, problems found', { when })
 }
 
 /** The person knows why those files are gone. */
