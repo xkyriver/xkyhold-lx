@@ -454,6 +454,7 @@ No repositório `xkyhold`, commit `935c1a3` (só local; o push e o deploy são d
   - O que copiar, os lembretes e as cópias automáticas mantêm-se. As automáticas desligam-se, com aviso, se a chave não ficar no keyring ou se a cópia for só de leitura. Não se muda de conta durante uma cópia, nem do temporizador (`LocalLock`).
   - Motor `dfccea9`: `sign_in_as` pede à Google a lista de contas (`select_account`) ou sugere a conta da cópia (`login_hint`). Entrar com outra conta dá o erro `other-account` (`Settings::signed_out` lembra a conta depois de terminar sessão).
   - **Testado:** `adopt` com pastas em vez do Drive e sem keyring. **Visto** com um motor simulado: mudar, cancelar, palavra-passe errada, cópia nova, conta errada, pasta local. **Testado pelo proprietário a 26/12/2026** com o Google a sério e duas contas, numa janela de debug com casa e porta-chaves próprios (`dbus-run-session` com `gnome-keyring-daemon`; com o porta-chaves normal, mudar de conta apagaria a sessão da app real): criar, cancelar, mudar, voltar. No fim, o porta-chaves tinha só a sessão e a chave da conta em uso, e as cópias automáticas continuavam ligadas.
+- **Versão 1.0.14 publicada a 26/12/2026** (assinada pelo proprietário; etiqueta `v1.0.14` em `801478e`, motor `dfccea9`): `.deb` e `.rpm` instalam em Debian 12 e Fedora 41; os ficheiros públicos são iguais aos assinados. A web 1.1.0 foi publicada no mesmo dia, em `b9af9c5`. Falta levar a mudança de conta para a XkyHold-wd.
 
 ## 8. Questões em aberto
 
