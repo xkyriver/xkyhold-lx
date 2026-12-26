@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- "Report a problem", in Settings and at the bottom of the window, prepares an
+  email that you send yourself. Its technical details can be read first and left
+  out, and never have names of files, your account or your password.
+
 ## 1.0.14 — 2026-12-26
 
 - The top of the window always shows the Google account your backup is in, or

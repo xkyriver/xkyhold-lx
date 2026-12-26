@@ -7,6 +7,7 @@
   import type { View } from './state/app.svelte'
   import AccountMenu from './ui/AccountMenu.svelte'
   import Home from './ui/Home.svelte'
+  import Report from './ui/Report.svelte'
   import Restore from './ui/Restore.svelte'
   import Settings from './ui/Settings.svelte'
   import Wizard from './ui/Wizard.svelte'
@@ -97,6 +98,8 @@
           <span>{app.error}</span>
           {#if app.expired}
             <button class="btn" onclick={signIn}>{t('Sign in again')}</button>
+          {:else}
+            <button class="link" onclick={() => (app.reporting = true)}>{t('Report a problem')}</button>
           {/if}
           <button class="link" onclick={() => (app.error = null)}>{t('Dismiss')}</button>
         </div>
@@ -154,11 +157,16 @@
 
   <footer class="footer">
     <span>XkyHold-lx v{app.status?.version ?? ''} <span class="credit">by xkyriver on xion</span></span>
+    <button class="link" onclick={() => (app.reporting = true)}>{t('Report a problem')}</button>
     {#if app.job && app.view !== 'home' && app.job.kind === 'backup'}
       <span>{t('Backing up…')} {formatBytes(app.job.bytes)}</span>
     {/if}
   </footer>
 </div>
+
+{#if app.reporting}
+  <Report close={() => (app.reporting = false)} />
+{/if}
 
 <style>
   .url {

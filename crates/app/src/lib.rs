@@ -4,6 +4,7 @@
 
 pub mod host;
 pub mod power;
+pub mod report;
 pub mod scan;
 pub mod schedule;
 pub mod settings;

@@ -510,6 +510,10 @@ progress {
 }
 
 /* The author's credit, as in XkyNext: never translated. */
+.footer .link {
+  font-size: inherit;
+}
+
 .footer .credit {
   color: var(--accent);
   font-weight: 600;

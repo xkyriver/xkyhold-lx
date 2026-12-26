@@ -195,6 +195,7 @@
         value={app.update ? t('Version {v} is available', { v: app.update.version }) : status.version}
         open={() => (app.page = 'about')}
       />
+      <Row icon="mail" label={t('Report a problem')} value={t('By email, and you see everything it has.')} open={() => (app.reporting = true)} />
     </div>
   </section>
 {/if}

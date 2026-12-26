@@ -1184,6 +1184,18 @@ async fn open_release(url: String) -> Res<()> {
     Ok(())
 }
 
+/// The technical details of a problem report, as they would be sent.
+#[tauri::command]
+async fn report_details(language: String) -> Res<String> {
+    blocking(move || Ok(xkyhold_app::report::details(env!("CARGO_PKG_VERSION"), &language))).await
+}
+
+/// Opens the mail program with a problem report; the person sends it.
+#[tauri::command]
+async fn report_email(subject: String, body: String) -> Res<()> {
+    Ok(xkyhold_app::report::open_email(&subject, &body)?)
+}
+
 /// The window may close; when a job runs it asks first.
 #[tauri::command]
 fn close_now(app: AppHandle) {
@@ -1238,6 +1250,8 @@ pub fn run() {
             count_sizes,
             open_folder,
             close_now,
+            report_details,
+            report_email,
             update_check,
             update_skip,
             open_release,
