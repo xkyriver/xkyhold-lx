@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.12 — 2026-12-26
 
 - Home answers first: how your files are, when the last backup was and the
   button for a new one. Where the backup is, automatic backups and the check
