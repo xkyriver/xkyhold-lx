@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.11" date="2026-12-26">
+      <description>
+        <p>Settings is now one short list, with a page for each thing that needs more room.</p>
+        <p xml:lang="pt-PT">As Definições são agora uma lista curta, com uma página para cada coisa que precisa de mais espaço.</p>
+      </description>
+    </release>
     <release version="1.0.10" date="2026-12-25">
       <description>
         <p>Restoring with "Keep both" no longer loses a file when two would get the same new name.</p>
