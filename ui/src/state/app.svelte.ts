@@ -4,7 +4,7 @@
 import { api, on } from '../lib/api'
 import type { Available, JobDone, LastCheck, Secret, Settings, Status, UiError } from '../lib/api'
 import { formatBytes } from '../lib/format'
-import { applyLanguage, fileCount, t } from '../lib/i18n.svelte'
+import { applyLanguage, fileCount, formatWhen, t } from '../lib/i18n.svelte'
 
 export type View = 'home' | 'restore' | 'settings'
 /** The pages inside Settings. */
@@ -28,6 +28,8 @@ export const app = $state({
   view: 'home' as View,
   /** The page open in Settings; null for its list. */
   page: null as Page | null,
+  /** The time of the backup Restore opens by itself; null for its list. */
+  restoreFrom: null as string | null,
   /** The configured backup could not be opened with the keyring: ask for the password. */
   needsPassword: false,
   opening: false,
@@ -443,6 +445,15 @@ export function checkText(check: LastCheck): string {
   if (check.newest_ok)
     return t('Your latest backup is complete, but an older one lost data that this computer no longer has.')
   return t('Part of this backup is damaged or missing. Make a new backup now: it sends again everything this computer still has.')
+}
+
+/** The last check in one line, for lists. */
+export function checkSummary(): string {
+  const last = app.status?.settings.last_check
+  if (app.job?.kind === 'check') return t('Checking…')
+  if (!last) return t('Not checked yet')
+  const when = formatWhen(last.time)
+  return last.ok ? t('{when}, no problems', { when }) : t('{when}, problems found', { when })
 }
 
 /** The person knows why those files are gone. */

@@ -172,7 +172,6 @@ export const ptPT: Record<string, string> = {
   'Keep both: put the restored copy next to it': 'Manter os dois: pôr a cópia restaurada ao lado',
   'Skip: leave what is there': 'Saltar: deixar o que lá está',
   'Replace it with the backup’s version': 'Substituir pela versão da cópia',
-  'Restore {n}': 'Restaurar {n}',
   'Restored files keep their dates and permissions.': 'Os ficheiros restaurados mantêm as datas e as permissões.',
   'Check backup': 'Verificar a cópia',
   'Full check': 'Verificação completa',
@@ -210,10 +209,6 @@ export const ptPT: Record<string, string> = {
   'Automatic backups need this computer to keep the key of your backup. Tick “Open this backup on this computer without the password” first.': 'As cópias automáticas precisam que este computador guarde a chave da tua cópia. Assinala primeiro «Abrir esta cópia neste computador sem a palavra-passe».',
   'This system does not let XkyHold-lx run on a schedule (systemd user timers are missing).': 'Este sistema não deixa o XkyHold-lx correr com horário (faltam os temporizadores de utilizador do systemd).',
   'An automatic backup is running right now. It finishes by itself, even with this window closed.': 'Está a decorrer uma cópia automática. Termina sozinha, mesmo com esta janela fechada.',
-  'Automatic backups are on: {when}.': 'Cópias automáticas ligadas: {when}.',
-  'every hour': 'a cada hora',
-  'every day': 'todos os dias',
-  'every week': 'todas as semanas',
   'Back up automatically': 'Fazer cópias automaticamente',
   'XkyHold-lx backs up by itself, also with this window closed, and tells you only if something goes wrong.': 'O XkyHold-lx faz as cópias sozinho, também com esta janela fechada, e só te avisa se alguma coisa correr mal.',
   'Reminders and automatic backups cannot run with this window closed: this system has no systemd user timers.': 'Os lembretes e as cópias automáticas não podem correr com esta janela fechada: este sistema não tem temporizadores de utilizador do systemd.',
@@ -257,8 +252,6 @@ export const ptPT: Record<string, string> = {
   'Backup complete. The computer turns off in {n} seconds.': 'Cópia concluída. O computador desliga-se dentro de {n} segundos.',
   'Turn off now': 'Desligar já',
   'The computer could not be turned off. Your backup is complete; turn the computer off yourself.': 'Não foi possível desligar o computador. A tua cópia está concluída; desliga o computador tu mesmo.',
-  'Show which': 'Ver quais',
-  'Hide list': 'Esconder a lista',
   'And {n} more.': 'E mais {n}.',
   'Your user has no permission to open them, or they changed at that moment. The rest of the backup is complete. If you do not need them, leave their folder out in Settings.':
     'O teu utilizador não tem permissão para os abrir, ou mudaram nesse momento. O resto da cópia está completo. Se não precisares deles, deixa a pasta de fora nas Definições.',
@@ -269,13 +262,10 @@ export const ptPT: Record<string, string> = {
   'Your new backup is made. Once a month, XkyHold-lx makes sure that every part of it is there.':
     'A tua cópia nova está feita. Uma vez por mês, o XkyHold-lx confirma que está lá tudo.',
   'Skip the check': 'Saltar a verificação',
-  'Checked: {when}': 'Verificada: {when}',
   'Files are missing from your home folder': 'Faltam ficheiros na tua pasta pessoal',
   'Compared with an earlier backup ({when}), these places have far fewer files:':
     'Em comparação com uma cópia anterior ({when}), estes sítios têm muito menos ficheiros:',
   '{n} fewer': 'menos {n}',
-  'If you deleted or moved them, all is well. If not, that backup still has them: choose it in Restore. Old backups are kept until you answer.':
-    'Se os apagaste ou mudaste de sítio, está tudo bem. Se não, essa cópia ainda os tem: escolhe-a em Restaurar. As cópias antigas ficam guardadas até responderes.',
   'Your backup needs your attention': 'A tua cópia de segurança precisa da tua atenção',
   'It was me': 'Fui eu',
   'Full check: your backup is complete and intact.':
@@ -397,4 +387,17 @@ export const ptPT: Record<string, string> = {
   'Automatic backups need this.': 'As cópias automáticas precisam disto.',
   'Not signed in': 'Sem sessão iniciada',
   'Sign out': 'Terminar sessão',
+
+  // Home and Restore
+  '{n} things need your attention': '{n} coisas precisam da tua atenção',
+  'Part of your backup is damaged': 'Parte da tua cópia está danificada',
+  'If you deleted or moved them, all is well. If not, that backup still has them. Old backups are kept until you answer.':
+    'Se os apagaste ou mudaste de sítio, está tudo bem. Se não, essa cópia ainda os tem. As cópias antigas ficam guardadas até responderes.',
+  'See that backup': 'Ver essa cópia',
+  'The latest': 'A mais recente',
+  'Show 1 hidden': 'Mostrar 1 oculto',
+  'Show {n} hidden': 'Mostrar {n} ocultos',
+  '1 selected': '1 selecionado',
+  '{n} selected': '{n} selecionados',
+  'Restore to another place': 'Restaurar noutro sítio',
 }

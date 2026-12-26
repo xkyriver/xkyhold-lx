@@ -211,6 +211,38 @@ h2 {
 }
 
 /* A list of settings: one line each, with its value or control. */
+/* The top of a page inside a screen: the way back and its title. */
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.head h1:focus {
+  outline: none;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: -5px;
+  padding: 4px 8px 4px 0;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .group-title {
   margin: 0 4px;
   font-size: 0.875rem;

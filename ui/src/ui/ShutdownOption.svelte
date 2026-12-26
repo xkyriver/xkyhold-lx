@@ -21,6 +21,5 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    justify-content: center;
   }
 </style>

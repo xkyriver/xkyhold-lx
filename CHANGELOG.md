@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Home answers first: how your files are, when the last backup was and the
+  button for a new one. Where the backup is, automatic backups and the check
+  are lines below that open their page in Settings.
+- What needs you is a short list on Home, each line with its explanation.
+  When files are missing, "See that backup" opens the backup that has them.
+- "Turn off the computer when the backup finishes" shows once a backup runs.
+- Restore lists the backups by month, with the latest first. The number
+  selected, where they go and the Restore button stay in sight, however long
+  the folder is; hidden files are one click away.
+
 ## 1.0.11 — 2026-12-26
 
 - Settings is now one short list, with what each thing is set to. What to

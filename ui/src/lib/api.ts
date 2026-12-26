@@ -76,6 +76,8 @@ export interface Available {
 export interface Status {
   version: string
   home: string
+  /** The computer's name. */
+  device: string
   settings: Settings
   configured: boolean
   open: boolean

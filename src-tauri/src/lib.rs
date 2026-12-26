@@ -104,6 +104,8 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static
 struct Status {
     version: &'static str,
     home: String,
+    /// The computer's name.
+    device: String,
     settings: Settings,
     /// A backup is set up on this computer.
     configured: bool,
@@ -159,6 +161,7 @@ async fn status(state: State<'_, AppState>) -> Res<Status> {
         home: xkyhold_app::home()?.display().to_string(),
         configured: settings.backup.is_some(),
         password_due: open && remembered && xkyhold_app::password_due(&settings, xkyhold_core::time::now_ms()),
+        device: xkyhold_app::device(),
         settings,
         open,
         writable,
