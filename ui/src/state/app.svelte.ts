@@ -147,14 +147,15 @@ function applyTheme(theme: string): void {
   else delete document.documentElement.dataset.theme
 }
 
-/** Counts the settings saved here, see `refresh`. */
+/** Settings saved here, and still being saved: see `refresh`. */
 let saves = 0
+let saving = 0
 
 export async function refresh(): Promise<Status> {
   const before = saves
   const status = await api.status()
   // It takes a while: a choice made meanwhile is newer than this answer.
-  if (saves !== before && app.status) status.settings = app.status.settings
+  if ((saving > 0 || saves !== before) && app.status) status.settings = app.status.settings
   app.status = status
   applyLanguage(status.settings.language)
   applyTheme(status.settings.theme)
@@ -207,7 +208,7 @@ export async function signIn(): Promise<boolean> {
 export const cancelSignIn = (): Promise<void> => api.cancelSignIn()
 
 export async function saveSettings(patch: Parameters<typeof api.saveSettings>[0]): Promise<void> {
-  saves++
+  saving++
   try {
     const saved = await api.saveSettings(patch)
     saves++
@@ -216,6 +217,8 @@ export async function saveSettings(patch: Parameters<typeof api.saveSettings>[0]
     applyTheme(saved.theme)
   } catch (err) {
     fail(err)
+  } finally {
+    saving--
   }
 }
 
