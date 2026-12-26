@@ -222,13 +222,13 @@ fn run(cli: &Cli) -> Result<()> {
                 }
             })?;
             let mut settings = Settings::load()?;
-            settings.account = Some(account.clone());
+            settings.signed_in(&account);
             settings.save()?;
             println!("Connected to the Google Drive of {account}.");
         }
         Command::Logout => {
             let mut settings = Settings::load()?;
-            if let Some(account) = settings.account.take() {
+            if let Some(account) = settings.sign_out() {
                 xkyhold_app::google_sign_out(&account)?;
                 settings.save()?;
                 println!("Disconnected from the Google Drive of {account} on this computer.");

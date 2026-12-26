@@ -420,4 +420,19 @@ export const ptPT: Record<string, string> = {
   'Show {n} more': 'Mostrar mais {n}',
   'Show {n} more, since version {version}': 'Mostrar mais {n}, desde a versão {version}',
   'Show less': 'Mostrar menos',
+
+  // The Google account at the top, and moving to another one
+  'Google account': 'Conta Google',
+  'Signed in': 'Sessão iniciada',
+  'Change account…': 'Mudar de conta…',
+  'Change Google account': 'Mudar de conta Google',
+  'Your backup “{name}” stays in the Google Drive of {account}. You can come back to it whenever you want, with its password.': 'A tua cópia de segurança “{name}” fica no Google Drive de {account}. Podes voltar a ela quando quiseres, com a palavra-passe dela.',
+  'Your backup “{name}” stays where it is. You can come back to it whenever you want, with its password.': 'A tua cópia de segurança “{name}” fica onde está. Podes voltar a ela quando quiseres, com a palavra-passe dela.',
+  'Next, choose the other account and a backup there, or start a new one. Until you finish, nothing changes here.': 'A seguir, escolhe a outra conta e uma cópia que lá esteja, ou começa uma nova. Até terminares, nada muda aqui.',
+  'Choose the account': 'Escolher a conta',
+  'Stay with the current account': 'Ficar na conta atual',
+  'You can change account when this finishes.': 'Podes mudar de conta quando isto terminar.',
+  'Your backup is in the Google account {account}, and you signed in with another one. Sign in with that account, or choose “Change account…” at the top.': 'A tua cópia de segurança está na conta Google {account} e entraste com outra. Entra com essa conta, ou escolhe “Mudar de conta…” no topo.',
+  'Automatic backups then go to the new account.': 'As cópias automáticas passam a ir para a conta nova.',
+  'Automatic backups are now off: with this backup they cannot run by themselves.': 'As cópias automáticas ficaram desligadas: com esta cópia de segurança não podem correr sozinhas.',
 }

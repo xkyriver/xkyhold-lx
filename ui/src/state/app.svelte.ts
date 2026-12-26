@@ -45,6 +45,8 @@ export const app = $state({
   closing: false,
   /** The Google sign-in address, in case the browser did not open. */
   signinUrl: null as string | null,
+  /** The account being moved to, while no backup there is open yet. */
+  switching: null as string | null,
   /** Bumped after each backup, restore or check, for screens to reload. */
   generation: 0,
   /** The result of the last check, also shown next to the Check buttons. */
@@ -60,6 +62,9 @@ export const app = $state({
 
 export const settings = (): Settings | undefined => app.status?.settings
 
+/** The Google account with this computer's backup, also when signed out. */
+export const backupAccount = (): string | undefined => settings()?.account ?? settings()?.signed_out
+
 function isUiError(err: unknown): err is UiError {
   return typeof err === 'object' && err !== null && 'kind' in err
 }
@@ -73,6 +78,8 @@ export function explain(err: unknown): string {
       return t('That is not the right password or recovery key.')
     case 'session':
       return t('Your Google session expired. Sign in again to continue: nothing already sent is lost.')
+    case 'other-account':
+      return t('Your backup is in the Google account {account}, and you signed in with another one. Sign in with that account, or choose “Change account…” at the top.', { account: backupAccount() ?? '' })
     case 'corrupt':
     case 'missing-blob':
       return t('Part of this backup is damaged or missing. Run “Check backup” in Settings.')
@@ -203,6 +210,51 @@ export async function signIn(): Promise<boolean> {
     return false
   } finally {
     app.signinUrl = null
+  }
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await api.signOut()
+    app.error = null
+    app.expired = false
+  } catch (err) {
+    fail(err)
+  }
+  await refresh()
+}
+
+/** Signs in to the account to move to. This computer stays with the one it has. */
+export async function switchSignIn(): Promise<boolean> {
+  app.signinUrl = null
+  try {
+    app.switching = await api.switchSignIn()
+    app.error = null
+    return true
+  } catch (err) {
+    if (errorKind(err) !== 'aborted') fail(err)
+    return false
+  } finally {
+    app.signinUrl = null
+  }
+}
+
+/** Stays with the account and the backup in use. */
+export async function cancelSwitch(): Promise<void> {
+  app.switching = null
+  await api.switchCancel().catch(fail)
+}
+
+/** A backup in the other account is open: this computer moved there. */
+export async function switched(automaticBefore: string): Promise<void> {
+  app.switching = null
+  app.needsPassword = false
+  app.error = null
+  app.expired = false
+  app.notice = null
+  const { settings } = await refresh()
+  if (automaticBefore !== 'off' && settings.automatic === 'off') {
+    app.notice = t('Automatic backups are now off: with this backup they cannot run by themselves.')
   }
 }
 

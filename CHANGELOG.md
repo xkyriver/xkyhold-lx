@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The top of the window always shows the Google account your backup is in, or
+  its folder. Clicking the account lets you sign out or move to another one.
+- "Change account…" signs in to another Google account and opens a backup
+  there, or starts a new one. Until that is done nothing changes, so you can
+  stop halfway and stay with the account and the backup you have.
+- Signing in again with an account other than the one your backup is in says
+  so, instead of the backup seeming to be gone.
+
 ## 1.0.13 — 2026-12-26
 
 - The app is ready sooner with a backup in Google Drive, and Home shows how

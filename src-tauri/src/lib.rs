@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use xkyhold_app::scan::{self, Folder};
-use xkyhold_app::{FolderState, LastBackup, Repo, Settings, Target, What};
+use xkyhold_app::schedule::LocalLock;
+use xkyhold_app::{FolderState, GoogleAccount, LastBackup, Repo, Settings, Target, What};
 use xkyhold_core::Error;
 use xkyhold_core::bytes::{from_base64, to_base64};
 use xkyhold_core::crypto::{Credential, DEFAULT_ARGON2};
@@ -79,6 +80,9 @@ struct AppState {
     scan_cancel: Mutex<Arc<AtomicBool>>,
     /// Stops waiting for the browser during a Google sign-in.
     signin_cancel: Mutex<Arc<AtomicBool>>,
+    /// The account being moved to, until a backup there is open: until then
+    /// the settings, the backup and the sign-in in use stay as they are.
+    switching: Mutex<Option<String>>,
     /// Turn the computer off when the current backup ends well (asked for
     /// this backup only).
     shutdown_after: AtomicBool,
@@ -92,6 +96,17 @@ impl AppState {
 
     fn running(&self) -> Option<&'static str> {
         *self.job.lock().unwrap()
+    }
+
+    /// The settings to reach Google Drive with: those saved, or with the
+    /// account being moved to.
+    fn settings(&self, switching: bool) -> Res<Settings> {
+        let mut settings = Settings::load()?;
+        if switching {
+            let account = self.switching.lock().unwrap().clone();
+            settings.account = Some(account.ok_or_else(|| Error::Session("not signed in to the new account".into()))?);
+        }
+        Ok(settings)
     }
 }
 
@@ -195,12 +210,15 @@ async fn open_saved(state: State<'_, AppState>) -> Res<bool> {
     Ok(opened)
 }
 
-#[tauri::command]
-async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+/// Signs in through the browser, without keeping it yet: see
+/// [`xkyhold_app::google_sign_in_as`]. `expect` is the account to suggest;
+/// without it Google lists the accounts.
+async fn browser_sign_in(app: AppHandle, state: &AppState, expect: Option<String>) -> Res<String> {
     let cancel = Arc::new(AtomicBool::new(false));
     *state.signin_cancel.lock().unwrap() = cancel.clone();
     blocking(move || {
-        let account = xkyhold_app::google_sign_in_until(
+        Ok(xkyhold_app::google_sign_in_as(
+            expect.as_deref().map_or(GoogleAccount::Choose, GoogleAccount::Expect),
             &mut |url| {
                 let _ = app.emit("signin-url", url);
                 if xkyhold_app::host::command("xdg-open").arg(url).spawn().is_err() {
@@ -208,20 +226,64 @@ async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
                 }
             },
             &cancel,
-        )?;
-        Settings::update(|s| {
-            s.account = Some(account.clone());
-            Ok(())
-        })?;
-        Ok(account)
+        )?)
     })
     .await
 }
 
 #[tauri::command]
+async fn sign_in(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+    let expected = Settings::load()?.backup_account().map(str::to_owned);
+    let account = browser_sign_in(app, &state, expected.clone()).await?;
+    if expected.is_some_and(|e| !e.eq_ignore_ascii_case(&account)) {
+        xkyhold_app::drop_sign_in(&account);
+        return Err(ui("other-account", "signed in to another account than the backup's"));
+    }
+    Settings::update(|s| {
+        s.signed_in(&account);
+        Ok(())
+    })?;
+    xkyhold_app::keep_sign_in(&account);
+    Ok(account)
+}
+
+/// Signs in to the account to move to. Nothing changes here until a backup
+/// there is created or opened with `switching`.
+#[tauri::command]
+async fn switch_sign_in(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+    if state.running().is_some() {
+        return Err(ui("busy", "a job is running"));
+    }
+    if xkyhold_app::schedule::running_here() {
+        return Err(Error::RunningHere.into());
+    }
+    let account = browser_sign_in(app, &state, None).await?;
+    let before = state.switching.lock().unwrap().replace(account.clone());
+    if let Some(before) = before.filter(|b| *b != account) {
+        drop_unused(&before)?;
+    }
+    Ok(account)
+}
+
+/// Stays with the account and the backup in use.
+#[tauri::command]
+async fn switch_cancel(state: State<'_, AppState>) -> Res<()> {
+    let account = state.switching.lock().unwrap().take();
+    account.map_or(Ok(()), |a| drop_unused(&a))
+}
+
+/// Forgets a sign-in made to move to `account`, unless it is the one in use.
+fn drop_unused(account: &str) -> Res<()> {
+    if Settings::load()?.account.as_deref() != Some(account) {
+        xkyhold_app::drop_sign_in(account);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 async fn sign_out(state: State<'_, AppState>) -> Res<()> {
     let settings = Settings::update(|s| {
-        if let Some(account) = s.account.take() {
+        if let Some(account) = s.sign_out() {
             xkyhold_app::google_sign_out(&account)?;
         }
         Ok(())
@@ -234,8 +296,9 @@ async fn sign_out(state: State<'_, AppState>) -> Res<()> {
 }
 
 #[tauri::command]
-async fn drive_backups() -> Res<Vec<String>> {
-    blocking(|| Ok(DriveFolder::list_repositories(&xkyhold_app::drive_client(&Settings::load()?, None)?)?)).await
+async fn drive_backups(state: State<'_, AppState>, switching: bool) -> Res<Vec<String>> {
+    let settings = state.settings(switching)?;
+    blocking(move || Ok(DriveFolder::list_repositories(&xkyhold_app::drive_client(&settings, None)?)?)).await
 }
 
 /// What a folder chosen for a local backup holds.
@@ -305,10 +368,36 @@ fn sync_timer() {
     }
 }
 
-/// Records the backup as this computer's and keeps it open.
-fn adopt(state: &AppState, target: Target, session: Session, remember: bool) -> Res<()> {
+/// No automatic backup starts while this computer moves to another backup.
+fn hold_backups(switching: bool) -> Res<Option<LocalLock>> {
+    Ok(if switching { Some(LocalLock::take()?) } else { None })
+}
+
+/// Records the backup as this computer's and keeps it open. With
+/// `switching`, this is also the moment it moves to the other account.
+fn adopt(state: &AppState, target: Target, session: Session, remember: bool, switching: bool) -> Res<()> {
     let latest = xkyhold_app::latest_of_this_computer(&session.repo)?;
+    let before = Settings::load()?;
+    let account = if switching { state.settings(true)?.account } else { None };
+    if let Some(account) = &account {
+        xkyhold_app::keep_sign_in(account);
+    }
+    let mut kept = remember;
+    if remember && let Err(e) = xkyhold_app::remember_key(&session.repo, true) {
+        // The backup works without it; the password is asked each time.
+        xkyhold_app::log(&format!("could not keep the key in the keyring: {e}"));
+        kept = false;
+    }
+    let unattended = kept && session.repo.writable();
     Settings::update(|s| {
+        if let Some(account) = &account {
+            s.signed_in(account);
+            s.last_problem = None;
+            // They need the key in the keyring, and a backup to add to.
+            if !unattended {
+                s.automatic = "off".into();
+            }
+        }
         if s.repo_id.as_deref() != Some(&session.repo.config.repo_id) {
             s.last_backup = latest.as_ref().map(|l| LastBackup {
                 time: l.time.clone(),
@@ -334,9 +423,16 @@ fn adopt(state: &AppState, target: Target, session: Session, remember: bool) -> 
         Ok(())
     })?;
     sync_timer();
-    if remember && let Err(e) = xkyhold_app::remember_key(&session.repo, true) {
-        // The backup works without it; the password is asked each time.
-        xkyhold_app::log(&format!("could not keep the key in the keyring: {e}"));
+    if account.is_some() {
+        *state.switching.lock().unwrap() = None;
+        // Nothing here uses the account and the key left behind any more.
+        let left = before.account.filter(|b| Some(b) != account.as_ref());
+        let key = before.repo_id.filter(|id| *id != session.repo.config.repo_id);
+        for done in [left.map(|a| xkyhold_app::google_sign_out(&a)), key.map(|id| xkyhold_app::forget_key(&id))] {
+            if let Some(Err(e)) = done {
+                xkyhold_app::log(&format!("the account left behind was not fully forgotten: {e}"));
+            }
+        }
     }
     *state.session()? = Some(session);
     Ok(())
@@ -344,10 +440,17 @@ fn adopt(state: &AppState, target: Target, session: Session, remember: bool) -> 
 
 /// Creates a new backup and returns its recovery key.
 #[tauri::command]
-async fn create_backup(state: State<'_, AppState>, target: Target, password: String, remember: bool) -> Res<String> {
+async fn create_backup(
+    state: State<'_, AppState>,
+    target: Target,
+    password: String,
+    remember: bool,
+    switching: bool,
+) -> Res<String> {
+    let _held = hold_backups(switching)?;
     let t = target.clone();
+    let settings = state.settings(switching)?;
     let (session, recovery) = blocking(move || {
-        let settings = Settings::load()?;
         match &t {
             Target::Drive { name } => {
                 let existing = DriveFolder::list_repositories(&xkyhold_app::drive_client(&settings, None)?)?;
@@ -368,7 +471,7 @@ async fn create_backup(state: State<'_, AppState>, target: Target, password: Str
         Ok((Session { repo, dest, repo_path }, recovery.to_string()))
     })
     .await?;
-    adopt(&state, target, session, remember)?;
+    adopt(&state, target, session, remember, switching)?;
     xkyhold_app::password_known()?;
     Ok(recovery)
 }
@@ -376,18 +479,25 @@ async fn create_backup(state: State<'_, AppState>, target: Target, password: Str
 /// Opens an existing backup with the password or recovery key and makes it
 /// this computer's backup.
 #[tauri::command]
-async fn connect_backup(state: State<'_, AppState>, target: Target, secret: Secret, remember: bool) -> Res<bool> {
+async fn connect_backup(
+    state: State<'_, AppState>,
+    target: Target,
+    secret: Secret,
+    remember: bool,
+    switching: bool,
+) -> Res<bool> {
+    let _held = hold_backups(switching)?;
     let t = target.clone();
     let typed_password = secret.password.is_some();
+    let settings = state.settings(switching)?;
     let session = blocking(move || {
-        let settings = Settings::load()?;
         let (dest, repo_path) = xkyhold_app::destination(&t, &settings, None)?;
         let repo = xkyhold_app::open_with(dest.clone(), &secret.credential()?)?;
         Ok(Session { repo, dest, repo_path })
     })
     .await?;
     let writable = session.repo.writable();
-    adopt(&state, target, session, remember)?;
+    adopt(&state, target, session, remember, switching)?;
     if typed_password {
         xkyhold_app::password_known()?;
     }
@@ -398,7 +508,7 @@ async fn connect_backup(state: State<'_, AppState>, target: Target, secret: Secr
 #[tauri::command]
 async fn unlock(state: State<'_, AppState>, secret: Secret, remember: bool) -> Res<()> {
     let target = Settings::load()?.backup.ok_or_else(|| ui("usage", "no backup set up"))?;
-    connect_backup(state, target, secret, remember).await.map(|_| ())
+    connect_backup(state, target, secret, remember, false).await.map(|_| ())
 }
 
 #[derive(Serialize, Clone)]
@@ -1097,6 +1207,8 @@ pub fn run() {
             status,
             open_saved,
             sign_in,
+            switch_sign_in,
+            switch_cancel,
             sign_out,
             cancel_sign_in,
             drive_backups,
@@ -1145,4 +1257,90 @@ pub fn run() {
     // This version opened: the AppImage it replaced is no longer needed.
     xkyhold_app::update::tidy_after_update();
     builder.run(tauri::generate_context!()).expect("error while running XkyHold-lx");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Settings live in the home folder, so the test itself runs in another
+    /// process, with a home, a lock and (no) keyring of its own.
+    #[test]
+    fn moves_to_another_account_only_at_the_end() {
+        let home = tempfile::tempdir().unwrap();
+        let ran = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::moving_accounts", "--ignored", "--nocapture"])
+            .env("HOME", home.path())
+            .env("XDG_RUNTIME_DIR", home.path())
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+            .env("XKYHOLD_LX_NO_TIMER", "1")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_STATE_HOME")
+            .env_remove("XDG_CACHE_HOME")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&ran.stdout);
+        assert!(ran.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&ran.stderr));
+    }
+
+    /// A new backup in a folder, standing in for one in an account's Drive.
+    fn backup(name: &str) -> Session {
+        let folder = Target::Local { path: xkyhold_app::home().unwrap().join(name) };
+        let (dest, _) = xkyhold_app::new_destination(&folder, &Settings::default(), None).unwrap();
+        let options = xkyhold_app::cache_options();
+        let (repo, _) = Repository::create(dest.clone(), "a password", DEFAULT_ARGON2, now_iso(), options).unwrap();
+        Session { repo, dest, repo_path: None }
+    }
+
+    #[test]
+    #[ignore = "run by moves_to_another_account_only_at_the_end"]
+    fn moving_accounts() {
+        assert!(std::env::var_os("XKYHOLD_LX_NO_TIMER").is_some(), "not on a real home folder");
+        let drive = |name: &str| Target::Drive { name: name.into() };
+        let state = AppState::default();
+        let first = backup("first");
+        let first_id = first.repo.config.repo_id.clone();
+        Settings::update(|s| {
+            s.signed_in("ana@example.com");
+            s.what.leave_out = vec!["Videos".into()];
+            Ok(())
+        })
+        .unwrap();
+        adopt(&state, drive("one"), first, false, false).unwrap();
+        let before = Settings::update(|s| {
+            s.automatic = "daily".into();
+            s.last_check = Some(xkyhold_app::LastCheck { time: now_iso(), ok: true, full: true, newest_ok: true });
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(before.repo_id.as_deref(), Some(first_id.as_str()));
+
+        // Not signed in to another account: nothing to reach it with.
+        assert_eq!(state.settings(true).unwrap_err().kind, "session");
+        // Signed in: only what is asked for the move uses that account.
+        *state.switching.lock().unwrap() = Some("rui@example.com".into());
+        assert_eq!(state.settings(true).unwrap().account.as_deref(), Some("rui@example.com"));
+        assert_eq!(state.settings(false).unwrap(), before);
+        assert_eq!(Settings::load().unwrap(), before);
+
+        // While a backup runs on this computer the move has to wait.
+        let running = LocalLock::take().unwrap();
+        assert_eq!(hold_backups(true).err().unwrap().kind, "running-here");
+        assert!(hold_backups(false).unwrap().is_none());
+        drop(running);
+
+        let second = backup("second");
+        let second_id = second.repo.config.repo_id.clone();
+        adopt(&state, drive("two"), second, true, true).unwrap();
+        let after = Settings::load().unwrap();
+        assert_eq!(after.account.as_deref(), Some("rui@example.com"));
+        assert_eq!(after.backup, Some(drive("two")));
+        assert_eq!(after.repo_id, Some(second_id));
+        assert_eq!((after.last_backup, after.last_check), (None, None));
+        // The choices stay, but nothing here can open this one unattended.
+        assert_eq!(after.what, before.what);
+        assert_eq!(after.automatic, "off");
+        assert!(state.switching.lock().unwrap().is_none());
+        assert!(state.session().unwrap().is_some());
+    }
 }

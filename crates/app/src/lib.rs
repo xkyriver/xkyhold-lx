@@ -34,6 +34,8 @@ use xkyhold_dest_local::LocalFolder;
 use xkyhold_secrets::{MemorySecrets, SecretService, SecretStore, google_refresh, repo_key};
 use zeroize::Zeroizing;
 
+pub use xkyhold_dest_drive::Account as GoogleAccount;
+
 pub use settings::{LastBackup, LastCheck, Losses, LostPlace, Settings, Target, What};
 
 pub type Repo = Repository<Arc<dyn Destination>>;
@@ -93,13 +95,13 @@ pub fn client() -> Result<Client> {
 pub fn drive_client(settings: &Settings, limit_kb: Option<u64>) -> Result<Drive> {
     let account = settings.account.as_deref().ok_or_else(|| Error::Session("not connected to Google Drive".into()))?;
     let key = google_refresh(account);
-    let kept = match secrets() {
-        Ok(store) => store.get(&key).map_err(|e| Error::Usage(e.to_string()))?,
-        Err(_) => None,
+    // A sign-in of this run is newer than what the keyring holds.
+    let refresh = match (session_secrets().get(&key).ok().flatten(), secrets()) {
+        (Some(refresh), _) => Some(refresh),
+        (None, Ok(store)) => store.get(&key).map_err(|e| Error::Usage(e.to_string()))?,
+        (None, Err(_)) => None,
     };
-    let refresh = kept
-        .or_else(|| session_secrets().get(&key).ok().flatten())
-        .ok_or_else(|| Error::Session("not connected to Google Drive".into()))?;
+    let refresh = refresh.ok_or_else(|| Error::Session("not connected to Google Drive".into()))?;
     let refresh = String::from_utf8(refresh).map_err(|_| Error::Session("sign in to Google again".into()))?;
     let http: Arc<dyn Http> = Arc::new(Ureq::default());
     let mut drive = Drive::new(http.clone(), Arc::new(RefreshingTokens::new(http, client()?, refresh)));
@@ -113,26 +115,39 @@ pub fn drive_client(settings: &Settings, limit_kb: Option<u64>) -> Result<Drive>
 /// keyring (in memory for this run when there is none) and returns the account's email address. `show` gets the
 /// sign-in address (to open it, or to print it).
 pub fn google_sign_in(show: &mut dyn FnMut(&str)) -> Result<String> {
-    google_sign_in_until(show, &AtomicBool::new(false))
+    let account = google_sign_in_as(GoogleAccount::Any, show, &AtomicBool::new(false))?;
+    keep_sign_in(&account);
+    Ok(account)
 }
 
-/// [`google_sign_in`] that stops waiting for the browser once `cancel` is set.
-pub fn google_sign_in_until(show: &mut dyn FnMut(&str), cancel: &AtomicBool) -> Result<String> {
+/// Signs in for `who` and returns the account. It stops waiting for the
+/// browser once `cancel` is set. The sign-in lasts while this program runs,
+/// until [`keep_sign_in`] or [`drop_sign_in`].
+pub fn google_sign_in_as(who: GoogleAccount, show: &mut dyn FnMut(&str), cancel: &AtomicBool) -> Result<String> {
     let client = client()?;
     let http = Ureq::default();
-    let signed = xkyhold_dest_drive::sign_in_until(&http, &client, show, cancel)?;
+    let signed = xkyhold_dest_drive::sign_in_as(&http, &client, who, show, cancel)?;
     let http: Arc<dyn Http> = Arc::new(http);
     let tokens = Arc::new(RefreshingTokens::new(http.clone(), client, signed.refresh.clone()));
     let account = Drive::new(http, tokens).about_email()?;
-    let key = google_refresh(&account);
-    if let Err(e) =
-        secrets().and_then(|s| s.set(&key, signed.refresh.as_bytes()).map_err(|e| Error::Usage(e.to_string())))
-    {
-        // No keyring: the session lasts while this program runs.
-        log(&format!("Google session kept in memory only: {e}"));
-        let _ = session_secrets().set(&key, signed.refresh.as_bytes());
-    }
+    let _ = session_secrets().set(&google_refresh(&account), signed.refresh.as_bytes());
     Ok(account)
+}
+
+/// Moves a sign-in of this run to the keyring.
+pub fn keep_sign_in(account: &str) {
+    let key = google_refresh(account);
+    let Some(refresh) = session_secrets().get(&key).ok().flatten() else { return };
+    match secrets().and_then(|s| s.set(&key, &refresh).map_err(|e| Error::Usage(e.to_string()))) {
+        Ok(()) => drop_sign_in(account),
+        // No keyring: the session lasts while this program runs.
+        Err(e) => log(&format!("Google session kept in memory only: {e}")),
+    }
+}
+
+/// Forgets a sign-in of this run that was not kept.
+pub fn drop_sign_in(account: &str) {
+    let _ = session_secrets().delete(&google_refresh(account));
 }
 
 pub fn google_sign_out(account: &str) -> Result<()> {

@@ -2,22 +2,38 @@
   // First run (PLAN.md 4.7): where the backup goes (Google Drive or a
   // folder) -> what to save -> password -> recovery key -> reminder. An
   // existing backup found there shortens it to "password -> done".
+  import { untrack } from 'svelte'
   import { api } from '../lib/api'
   import type { FolderState, Target, What } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
   import { REMINDER_CHOICES } from '../lib/reminder'
-  import { MIN_PASSWORD, app, cancelSignIn, explain, errorKind, refresh, saveSettings, signIn } from '../state/app.svelte'
+  import {
+    MIN_PASSWORD,
+    app,
+    backupAccount,
+    cancelSignIn,
+    cancelSwitch,
+    errorKind,
+    explain,
+    refresh,
+    saveSettings,
+    signIn,
+    switched,
+    switchSignIn,
+  } from '../state/app.svelte'
   import type { View } from '../state/app.svelte'
   import Loading from './Loading.svelte'
   import What_ from './What.svelte'
 
-  let { done }: { done: (view: View) => void } = $props()
+  // With `switching`, a backup is already set up here: this moves to another
+  // Google account, and nothing changes until a backup there is open.
+  let { done, switching = false }: { done: (view: View) => void; switching?: boolean } = $props()
 
-  type Step = 'where' | 'google' | 'choose' | 'folder' | 'what' | 'password' | 'recovery' | 'remind' | 'unlock'
+  type Step = 'switch' | 'where' | 'google' | 'choose' | 'folder' | 'what' | 'password' | 'recovery' | 'remind' | 'unlock'
   const NEW = '\u0000new'
 
   const status = $derived(app.status!)
-  let step = $state<Step>('where')
+  let step = $state<Step>(untrack(() => switching) ? 'switch' : 'where')
   let kind = $state<'drive' | 'local'>('drive')
   let busy = $state(false)
   let error = $state<string | null>(null)
@@ -34,7 +50,11 @@
   let recoveryKey = $state('')
   let saved = $state(false)
   let copied = $state(false)
-  let what = $state<What>({ only: [], leave_out: [], presets: [], patterns: [], cross_mounts: [] })
+  let what = $state<What>(
+    untrack(() =>
+      switching ? $state.snapshot(app.status!.settings.what) : { only: [], leave_out: [], presets: [], patterns: [], cross_mounts: [] },
+    ),
+  )
   let remindDays = $state(1)
   let automatic = $state(false)
 
@@ -51,10 +71,12 @@
     kind === 'drive' ? { kind: 'drive', name: choice === NEW ? name.trim() : choice } : { kind: 'local', path: folder.trim() },
   )
   const isNew = $derived(step !== 'unlock')
+  const first = $derived<Step>(switching ? 'switch' : 'where')
   const steps = $derived<Step[]>(
     isNew
-      ? ['where', kind === 'drive' ? 'choose' : 'folder', 'what', 'password', 'recovery', 'remind']
-      : ['where', kind === 'drive' ? 'choose' : 'folder', 'unlock'],
+      ? // Moving to another account keeps the reminder and the automatic backups.
+        [first, kind === 'drive' ? 'choose' : 'folder', 'what', 'password', 'recovery', ...(switching ? [] : ['remind' as const])]
+      : [first, kind === 'drive' ? 'choose' : 'folder', 'unlock'],
   )
   const position = $derived(Math.max(0, steps.indexOf(step === 'google' ? 'choose' : step)))
 
@@ -82,21 +104,27 @@
     } else step = 'google'
   }
 
+  async function stay() {
+    await cancelSwitch()
+    done(app.view)
+  }
+
   async function google() {
     busy = true
-    const ok = await signIn()
+    const ok = await (switching ? switchSignIn() : signIn())
     busy = false
     error = ok ? null : app.error
     app.error = null
     if (ok) {
       step = 'choose'
+      existing = null
       void loadBackups()
     }
   }
 
   const loadBackups = () =>
     run(async () => {
-      existing = await api.driveBackups()
+      existing = await api.driveBackups(switching)
       choice = existing.includes(name) ? name : NEW
     })
 
@@ -132,22 +160,29 @@
 
   const create = () =>
     run(async () => {
-      await saveSettings({ what: $state.snapshot(what) })
-      recoveryKey = await api.createBackup(target, password, remember && status.keyring)
+      const { automatic: before } = status.settings
+      // Moving to another account, the choice counts only once it happened.
+      if (!switching) await saveSettings({ what: $state.snapshot(what) })
+      recoveryKey = await api.createBackup(target, password, remember && status.keyring, switching)
       password = password2 = ''
-      await refresh()
+      if (switching) {
+        await saveSettings({ what: $state.snapshot(what) })
+        await switched(before)
+      } else await refresh()
       step = 'recovery'
     })
 
   const unlock = () =>
     run(async () => {
+      const { automatic: before } = status.settings
       const writable = await api.connectBackup(
         target,
         useRecoveryKey ? { recovery_key: recoveryInput } : { password },
         remember && status.keyring,
+        switching,
       )
       password = ''
-      await refresh()
+      await (switching ? switched(before) : refresh())
       done(writable ? 'home' : 'restore')
     })
 
@@ -170,7 +205,32 @@
     {#each steps as s, i (s)}<li class:on={i <= position}></li>{/each}
   </ol>
 
-  {#if step === 'where'}
+  {#if step === 'switch'}
+    {@const account = backupAccount()}
+    {@const backup = status.settings.backup?.kind === 'drive' ? status.settings.backup.name : ''}
+    <h1>{t('Change Google account')}</h1>
+    <p class="muted">
+      {account
+        ? t('Your backup “{name}” stays in the Google Drive of {account}. You can come back to it whenever you want, with its password.', { name: backup, account })
+        : t('Your backup “{name}” stays where it is. You can come back to it whenever you want, with its password.', { name: backup })}
+    </p>
+    <p class="muted">{t('Next, choose the other account and a backup there, or start a new one. Until you finish, nothing changes here.')}</p>
+    {#if status.settings.automatic !== 'off'}
+      <p class="muted">{t('Automatic backups then go to the new account.')}</p>
+    {/if}
+    <button class="btn primary big block" onclick={google} disabled={busy}>
+      {busy ? t('Waiting for Google…') : t('Choose the account')}
+    </button>
+    {#if busy && app.signinUrl}
+      <p class="small muted">
+        {t('If your browser did not open, copy this address into it:')}
+        <span class="url">{app.signinUrl}</span>
+      </p>
+    {/if}
+    {#if busy}
+      <div class="row"><button class="btn" onclick={cancelSignIn}>{t('Cancel')}</button></div>
+    {/if}
+  {:else if step === 'where'}
     <h1>{t('Keep your home folder safe')}</h1>
     <p class="muted">
       {t('XkyHold-lx saves your home folder, encrypted on this computer first, so only you can read it. Where should your backup go?')}
@@ -236,7 +296,7 @@
       {/if}
     {/if}
     <div class="row between">
-      <button class="btn" onclick={() => (step = 'where')}>{t('Back')}</button>
+      <button class="btn" onclick={() => (step = first)}>{t('Back')}</button>
       <button class="btn primary" onclick={chosen} disabled={existing === null || (choice === NEW && !name.trim())}>{t('Continue')}</button>
     </div>
   {:else if step === 'folder'}
@@ -256,7 +316,7 @@
     </div>
   {:else if step === 'what'}
     <h1>{t('What to save')}</h1>
-    <What_ {what} fresh change={(w) => (what = w)} />
+    <What_ {what} fresh={!switching} change={(w) => (what = w)} />
     <div class="row between">
       <button class="btn" onclick={() => (step = kind === 'drive' ? 'choose' : 'folder')}>{t('Back')}</button>
       <button class="btn primary" onclick={() => (step = 'password')}>{t('Continue')}</button>
@@ -301,7 +361,11 @@
     <p class="small muted">{t('Keep it away from this computer: on paper, or in a password manager.')}</p>
     <label class="check"><input type="checkbox" bind:checked={saved} /> {t('I have saved my recovery key somewhere safe')}</label>
     <div class="row end">
-      <button class="btn primary" onclick={() => (step = 'remind')} disabled={!saved}>{t('Continue')}</button>
+      {#if switching}
+        <button class="btn primary" onclick={() => done('home')} disabled={!saved}>{t('Finish')}</button>
+      {:else}
+        <button class="btn primary" onclick={() => (step = 'remind')} disabled={!saved}>{t('Continue')}</button>
+      {/if}
     </div>
   {:else if step === 'remind'}
     <h1>{t('Reminders or automatic backups')}</h1>
@@ -364,6 +428,10 @@
         <button class="btn" onclick={google} disabled={busy}>{t('Sign in again')}</button>
       {/if}
     </div>
+  {/if}
+
+  {#if switching && step !== 'recovery' && !busy}
+    <div><button class="link small" onclick={stay}>{t('Stay with the current account')}</button></div>
   {/if}
 </div>
 

@@ -48,6 +48,8 @@ export interface LastCheck {
 
 export interface Settings {
   account: string | null
+  /** Signed out of it here, and the backup is still in it. */
+  signed_out?: string
   backup: Target | null
   repo_id: string | null
   what: What
@@ -166,15 +168,18 @@ export const api = {
   status: () => invoke<Status>('status'),
   openSaved: () => invoke<boolean>('open_saved'),
   signIn: () => invoke<string>('sign_in'),
+  /** Signs in to the account to move to; nothing changes until a backup there is open. */
+  switchSignIn: () => invoke<string>('switch_sign_in'),
+  switchCancel: () => invoke<void>('switch_cancel'),
   signOut: () => invoke<void>('sign_out'),
   cancelSignIn: () => invoke<void>('cancel_sign_in'),
-  driveBackups: () => invoke<string[]>('drive_backups'),
+  driveBackups: (switching = false) => invoke<string[]>('drive_backups', { switching }),
   inspectFolder: (path: string) => invoke<FolderState>('inspect_folder', { path }),
   pickFolder: () => invoke<string | null>('pick_folder'),
-  createBackup: (target: Target, password: string, remember: boolean) =>
-    invoke<string>('create_backup', { target, password, remember }),
-  connectBackup: (target: Target, secret: Secret, remember: boolean) =>
-    invoke<boolean>('connect_backup', { target, secret, remember }),
+  createBackup: (target: Target, password: string, remember: boolean, switching = false) =>
+    invoke<string>('create_backup', { target, password, remember, switching }),
+  connectBackup: (target: Target, secret: Secret, remember: boolean, switching = false) =>
+    invoke<boolean>('connect_backup', { target, secret, remember, switching }),
   unlock: (secret: Secret, remember: boolean) => invoke<void>('unlock', { secret, remember }),
   backupNow: () => invoke<void>('backup_now'),
   stopJob: () => invoke<void>('stop_job'),

@@ -85,6 +85,10 @@ pub struct LastCheck {
 pub struct Settings {
     /// The Google account connected on this computer.
     pub account: Option<String>,
+    /// The account signed out of here, where the backup still is: the next
+    /// sign-in asks Google for this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signed_out: Option<String>,
     pub backup: Option<Target>,
     /// The repository's id, to find its key in the keyring.
     pub repo_id: Option<String>,
@@ -127,6 +131,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             account: None,
+            signed_out: None,
             backup: None,
             repo_id: None,
             what: What::default(),
@@ -162,6 +167,28 @@ static UPDATING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub const BROKEN_SETTINGS: &str = "the settings file (xkyhold-lx/config.toml in the config folder) is damaged: move it away and connect to the backup again";
 
 impl Settings {
+    /// The account a sign-in has to give back: the one with this computer's
+    /// backup. With any other the backup would seem to be gone.
+    pub fn backup_account(&self) -> Option<&str> {
+        match self.backup {
+            Some(Target::Drive { .. }) => self.account.as_deref().or(self.signed_out.as_deref()),
+            _ => None,
+        }
+    }
+
+    /// Signed in: this account is the one in use.
+    pub fn signed_in(&mut self, account: &str) {
+        self.account = Some(account.to_owned());
+        self.signed_out = None;
+    }
+
+    /// Signed out. Returns the account that was in use.
+    pub fn sign_out(&mut self) -> Option<String> {
+        let account = self.account.take()?;
+        self.signed_out = Some(account.clone());
+        Some(account)
+    }
+
     /// Loads, changes and saves the settings as one step.
     pub fn update(change: impl FnOnce(&mut Settings) -> Result<()>) -> Result<Settings> {
         let _guard = UPDATING.lock().unwrap_or_else(|e| e.into_inner());
@@ -210,6 +237,23 @@ mod tests {
         assert_eq!(s.remind_days, 1);
         assert_eq!(s.theme, "system");
         assert!(s.backup.is_none());
+    }
+
+    #[test]
+    fn signing_out_remembers_where_the_backup_is() {
+        let mut s = Settings { backup: Some(Target::Drive { name: "laptop".into() }), ..Default::default() };
+        assert_eq!(s.backup_account(), None);
+        s.signed_in("a@example.com");
+        assert_eq!(s.backup_account(), Some("a@example.com"));
+        assert_eq!(s.sign_out().as_deref(), Some("a@example.com"));
+        assert_eq!((s.account.as_deref(), s.backup_account()), (None, Some("a@example.com")));
+        assert_eq!(s.sign_out(), None);
+        assert_eq!(s.backup_account(), Some("a@example.com"));
+        s.signed_in("b@example.com");
+        assert_eq!((s.signed_out.as_deref(), s.backup_account()), (None, Some("b@example.com")));
+        // A backup in a folder is in no account.
+        s.backup = Some(Target::Local { path: "/media/disk".into() });
+        assert_eq!(s.backup_account(), None);
     }
 
     #[test]

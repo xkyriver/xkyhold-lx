@@ -5585,7 +5585,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-core"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de76c05#de76c05e422d541a91a5fc6913f12ff90ba73102"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=dfccea9#dfccea90fdfeb562861aa69f2c45cf7dbadc9fef"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -5609,7 +5609,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-dest-drive"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de76c05#de76c05e422d541a91a5fc6913f12ff90ba73102"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=dfccea9#dfccea90fdfeb562861aa69f2c45cf7dbadc9fef"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
@@ -5623,7 +5623,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-dest-local"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de76c05#de76c05e422d541a91a5fc6913f12ff90ba73102"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=dfccea9#dfccea90fdfeb562861aa69f2c45cf7dbadc9fef"
 dependencies = [
  "xkyhold-core",
 ]
@@ -5637,6 +5637,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tempfile",
  "xkyhold-app",
  "xkyhold-core",
  "xkyhold-dest-drive",
@@ -5660,7 +5661,7 @@ dependencies = [
 [[package]]
 name = "xkyhold-secrets"
 version = "0.1.0"
-source = "git+https://github.com/xkyriver/xkyhold-engine?rev=de76c05#de76c05e422d541a91a5fc6913f12ff90ba73102"
+source = "git+https://github.com/xkyriver/xkyhold-engine?rev=dfccea9#dfccea90fdfeb562861aa69f2c45cf7dbadc9fef"
 dependencies = [
  "keyring-core",
  "windows-native-keyring-store",

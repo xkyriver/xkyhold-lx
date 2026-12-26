@@ -13,10 +13,10 @@ publish = false
 [workspace.dependencies]
 # The engine is shared with XkyHold-wd. To change both at once, use
 # `path = "../xkyhold-engine/crates/..."` while working, never in a commit.
-xkyhold-core = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "de76c05" }
-xkyhold-dest-local = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "de76c05" }
-xkyhold-dest-drive = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "de76c05" }
-xkyhold-secrets = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "de76c05" }
+xkyhold-core = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "dfccea9" }
+xkyhold-dest-local = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "dfccea9" }
+xkyhold-dest-drive = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "dfccea9" }
+xkyhold-secrets = { git = "https://github.com/xkyriver/xkyhold-engine", rev = "dfccea9" }
 xkyhold-app = { path = "crates/app" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
