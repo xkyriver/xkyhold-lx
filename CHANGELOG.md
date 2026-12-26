@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.16 — 2026-12-26
 
 - The bottom of the window has the same links in XkyHold, XkyHold-lx and
   XkyHold-wd: report a problem, privacy, terms and source code.
