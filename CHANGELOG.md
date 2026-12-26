@@ -3,7 +3,7 @@
 ## Unreleased
 
 - "Report a problem", in Settings and at the bottom of the window, prepares an
-  email that you send yourself. Its technical details can be read first and left
+  email that you send yourself, in Gmail or another email app. Its technical details can be read first and left
   out, and never have names of files, your account or your password.
 
 ## 1.0.14 — 2026-12-26

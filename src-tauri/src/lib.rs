@@ -1190,10 +1190,10 @@ async fn report_details(language: String) -> Res<String> {
     blocking(move || Ok(xkyhold_app::report::details(env!("CARGO_PKG_VERSION"), &language))).await
 }
 
-/// Opens the mail program with a problem report; the person sends it.
+/// Opens Gmail or the mail program with a problem report; the person sends it.
 #[tauri::command]
-async fn report_email(subject: String, body: String) -> Res<()> {
-    Ok(xkyhold_app::report::open_email(&subject, &body)?)
+async fn report_email(gmail: bool, subject: String, body: String) -> Res<()> {
+    Ok(xkyhold_app::report::open_email(gmail, &subject, &body)?)
 }
 
 /// The window may close; when a job runs it asks first.

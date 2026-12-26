@@ -1,5 +1,5 @@
 //! "Report a problem": the report goes by email, sent by the person from
-//! their own mail program. The technical details never have names or paths
+//! Gmail or their own mail program. The technical details never have names or paths
 //! of files, the account, the backup's name, or anything of the password
 //! and keys. The log has some of those, so only the kind and the time of
 //! each error are taken from it, and only for the kinds listed here.
@@ -197,9 +197,17 @@ fn mailto(subject: &str, body: &str) -> String {
     format!("mailto:{SUPPORT}?subject={}&body={}", encode(subject), encode(&body))
 }
 
-/// Opens the person's mail program with the report. They send it.
-pub fn open_email(subject: &str, body: &str) -> Result<()> {
-    host::command("xdg-open").arg(mailto(subject, body)).spawn().map(|_| ()).map_err(Error::from)
+/// The address of a new Gmail message with the report written.
+fn gmail(subject: &str, body: &str) -> String {
+    let (to, subject, body) = (encode(SUPPORT), encode(subject), encode(body));
+    format!("https://mail.google.com/mail/?view=cm&fs=1&to={to}&su={subject}&body={body}")
+}
+
+/// Opens the report as a new message, in Gmail in the browser or in the
+/// person's mail program. They send it.
+pub fn open_email(in_gmail: bool, subject: &str, body: &str) -> Result<()> {
+    let url = if in_gmail { gmail(subject, body) } else { mailto(subject, body) };
+    host::command("xdg-open").arg(url).spawn().map(|_| ()).map_err(Error::from)
 }
 
 #[cfg(test)]
@@ -252,6 +260,10 @@ and a second line: /home/ana/secret
         assert_eq!(
             url,
             "mailto:support@xkyhold.xkyriver.com?subject=XkyHold-lx%201%3A%20a&body=N%C3%A3o%20%26%20sim%0D%0A%3Fcc%3Dx%40y.z"
+        );
+        assert_eq!(
+            gmail("a & b", "é\n&to=x"),
+            "https://mail.google.com/mail/?view=cm&fs=1&to=support%40xkyhold.xkyriver.com&su=a%20%26%20b&body=%C3%A9%0A%26to%3Dx"
         );
     }
 }

@@ -218,7 +218,8 @@ export const api = {
   countSizes: () => invoke<void>('count_sizes'),
   openFolder: (path: string) => invoke<void>('open_folder', { path }),
   reportDetails: (language: string) => invoke<string>('report_details', { language }),
-  reportEmail: (subject: string, body: string) => invoke<void>('report_email', { subject, body }),
+  /** A new message in Gmail, or in the person's mail program. */
+  reportEmail: (gmail: boolean, subject: string, body: string) => invoke<void>('report_email', { gmail, subject, body }),
   closeNow: () => invoke<void>('close_now'),
   updateCheck: (now: boolean) => invoke<Available | null>('update_check', { now }),
   updateSkip: (version: string) => invoke<void>('update_skip', { version }),

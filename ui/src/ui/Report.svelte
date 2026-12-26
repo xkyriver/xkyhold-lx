@@ -17,19 +17,31 @@
   $effect(() => dialog?.showModal())
   void api.reportDetails(i18n.lang).then((d) => (technical = d), () => {})
 
-  async function copy() {
+  /** Gmail refuses addresses much longer than 6000; the rest of it is the subject and so on. */
+  const MAX_GMAIL_BODY = 5700
+
+  async function copy(): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(body)
       said = t('Report copied.')
+      return true
     } catch {
       said = t('The report could not be copied. Select the text and copy it yourself.')
+      return false
     }
   }
 
-  async function email() {
+  async function email(gmail: boolean) {
     said = ''
+    let text = body
+    if (gmail && encodeURIComponent(body.replace(/\n/g, '\r\n')).length > MAX_GMAIL_BODY) {
+      // Too long to be handed over: it is pasted instead.
+      if (!(await copy())) return
+      said = t('The report is long, so it was copied. Paste it into the email.')
+      text = t('(Paste the report here.)')
+    }
     try {
-      await api.reportEmail(`XkyHold-lx ${app.status?.version ?? ''}: ${t('problem')}`, body)
+      await api.reportEmail(gmail, `XkyHold-lx ${app.status?.version ?? ''}: ${t('problem')}`, text)
     } catch (err) {
       said = explain(err)
     }
@@ -39,7 +51,7 @@
 <dialog bind:this={dialog} onclose={close} aria-labelledby="report-title">
   <div class="stack">
     <h2 id="report-title">{t('Report a problem')}</h2>
-    <p class="small muted">{t('The report goes by email, from your own address, so we can answer you. Nothing is sent until you send it.')}</p>
+    <p class="small muted">{t('The report goes by email, from your own address, so we can answer you. We get nothing until you send it.')}</p>
     <div>
       <label for="report-message">{t('What happened, and what were you doing?')}</label>
       <textarea id="report-message" rows="5" maxlength="4000" bind:value={message}></textarea>
@@ -54,12 +66,15 @@
         </details>
       {/if}
     </div>
-    <p class="small muted">{t('If your email does not open, copy the report and send it to {address}.', { address: SUPPORT })}</p>
+    <p class="small muted">
+      {t('If neither opens, send the report to {address} yourself.', { address: SUPPORT })}
+      <button class="link" onclick={copy} disabled={!message.trim()}>{t('Copy report')}</button>
+    </p>
     {#if said}<div class="banner info" role="status"><span>{said}</span></div>{/if}
     <div class="row end">
       <button class="btn" onclick={() => dialog?.close()}>{t('Close')}</button>
-      <button class="btn" onclick={copy} disabled={!message.trim()}>{t('Copy report')}</button>
-      <button class="btn primary" onclick={email} disabled={!message.trim()}>{t('Open in email')}</button>
+      <button class="btn" onclick={() => email(false)} disabled={!message.trim()}>{t('Other email app')}</button>
+      <button class="btn primary" onclick={() => email(true)} disabled={!message.trim()}>{t('Open in Gmail')}</button>
     </div>
   </div>
 </dialog>
@@ -96,6 +111,10 @@
   summary:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  .link {
+    font-size: inherit;
   }
 
   .check {
