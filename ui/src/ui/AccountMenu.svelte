@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Where the backup is, on every screen: the Google account, with the way
-  // to sign out or move to another one, or the folder.
+  // Where the backup is, on every screen: a letter for the Google account,
+  // with its address and the way to sign out or move to another one one click
+  // away, or a disk for a folder.
   import { t } from '../lib/i18n.svelte'
   import { app, backupAccount, signIn, signOut } from '../state/app.svelte'
   import Icon from './Icon.svelte'
@@ -13,6 +14,8 @@
   const target = $derived(app.status?.settings.backup)
   const connected = $derived(!!app.status?.settings.account)
   const label = $derived(backupAccount() ?? t('Not signed in'))
+  /** Google Drive gives the address only, so the letter is the address's. */
+  const initial = $derived((backupAccount() ?? 'G').charAt(0).toUpperCase())
   // A backup by the timer uses the account too.
   const working = $derived(!!app.job || app.opening || !!app.status?.running_here || app.signinUrl !== null)
 
@@ -31,13 +34,13 @@
 <svelte:window {onkeydown} onpointerdown={(e) => !box?.contains(e.target as Node) && (open = false)} />
 
 {#if target?.kind === 'local'}
-  <span class="place" title={target.path}><Icon name="disk" size={16} /><span class="email">{target.path}</span></span>
+  <!-- The path is on Home and in Settings. -->
+  <span class="place" role="img" title={target.path} aria-label={target.path}><Icon name="disk" size={20} /></span>
 {:else if target}
   <div class="box" bind:this={box}>
-    <button class="who" bind:this={button} aria-expanded={open} aria-label={`${t('Google account')}: ${label}`} title={label} onclick={() => (open = !open)}>
-      <span class="dot" class:on={connected} aria-hidden="true"></span>
-      <span class="email">{label}</span>
-      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6" /></svg>
+    <button class="who" class:out={!connected} bind:this={button} aria-expanded={open} aria-label={`${t('Google account')}: ${label}${connected ? '' : ` · ${t('Sign in')}`}`} title={label} onclick={() => (open = !open)}>
+      <span class="avatar" aria-hidden="true">{initial}</span>
+      {#if !connected}<span>{t('Sign in')}</span>{/if}
     </button>
     {#if open}
       <div class="panel">
@@ -75,58 +78,54 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    max-width: 240px;
-    padding: 6px 12px;
+    padding: 0;
     font: inherit;
     font-size: 0.875rem;
     color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--border);
+    white-space: nowrap;
+    background: none;
+    border: 0;
     border-radius: 999px;
     cursor: pointer;
   }
 
-  .place {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    max-width: 240px;
-    font-size: 0.875rem;
-    color: var(--muted);
+  /* Signed out is a problem to see: the words come back. */
+  .who.out {
+    padding: 3px 12px 3px 3px;
+    background: var(--surface);
+    border: 1px solid var(--border);
   }
 
-  .who:hover,
-  .who[aria-expanded='true'] {
+  .avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 50%;
+  }
+
+  .out .avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 0.875rem;
+    color: var(--muted);
     background: var(--surface-2);
   }
 
-  .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--border);
+  .who:hover .avatar,
+  .who[aria-expanded='true'] .avatar {
+    box-shadow: 0 0 0 2px var(--accent);
   }
 
-  .dot.on {
-    background: var(--ok);
-  }
-
-  .email {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  svg {
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .place {
+    display: flex;
+    color: var(--muted);
   }
 
   .panel {

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The top of the window shows the first letter of your Google account instead
+  of the whole address, or a disk for a folder. The address is one click away,
+  and on Home, next to the backup. When you are signed out, "Sign in" shows
+  next to the letter.
+
 ## 1.0.16 — 2026-12-26
 
 - The bottom of the window has the same links in XkyHold, XkyHold-lx and

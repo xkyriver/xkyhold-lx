@@ -2,7 +2,7 @@
   import { formatBytes } from '../lib/format'
   import { fileCount, formatWhen, t } from '../lib/i18n.svelte'
   import { reminder } from '../lib/reminder'
-  import { app, backupNow, checkSummary, checkText, lossesSeen, openBackup, stopJob } from '../state/app.svelte'
+  import { app, backupAccount, backupNow, checkSummary, checkText, lossesSeen, openBackup, stopJob } from '../state/app.svelte'
   import type { Page } from '../state/app.svelte'
   import Fold from './Fold.svelte'
   import Loading from './Loading.svelte'
@@ -163,7 +163,7 @@
     <Row
       icon={target?.kind === 'drive' ? 'cloud' : 'disk'}
       label={target?.kind === 'drive' ? t('Google Drive · {name}', { name: target.name }) : (target?.path ?? '')}
-      value={last ? `${fileCount(last.files)} · ${formatBytes(last.bytes)}` : ''}
+      value={[target?.kind === 'drive' && backupAccount(), last && `${fileCount(last.files)} · ${formatBytes(last.bytes)}`].filter(Boolean).join(' · ')}
       open={() => settings('place')}
     />
     <Row icon="clock" label={t('Automatic backup')} value={t(EVERY[status.settings.automatic])} open={() => settings(null)} />

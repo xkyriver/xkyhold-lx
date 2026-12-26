@@ -384,6 +384,7 @@ export const ptPT: Record<string, string> = {
   'Runs by itself once a month, after a backup. The full check also reads all of the backup, which takes longer.':
     'Corre sozinha uma vez por mês, depois de uma cópia. A verificação completa também lê a cópia toda, o que demora mais.',
   'Automatic backups need this.': 'As cópias automáticas precisam disto.',
+  'Sign in': 'Iniciar sessão',
   'Not signed in': 'Sem sessão iniciada',
   'Sign out': 'Terminar sessão',
 
