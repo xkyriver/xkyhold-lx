@@ -8,6 +8,7 @@
   import { REMINDER_CHOICES } from '../lib/reminder'
   import { MIN_PASSWORD, app, cancelSignIn, explain, errorKind, refresh, saveSettings, signIn } from '../state/app.svelte'
   import type { View } from '../state/app.svelte'
+  import Loading from './Loading.svelte'
   import What_ from './What.svelte'
 
   let { done }: { done: (view: View) => void } = $props()
@@ -214,7 +215,7 @@
   {:else if step === 'choose'}
     <h1>{t('Your backup')}</h1>
     {#if existing === null}
-      <p class="muted">{error ? '' : t('Looking for your backups…')}</p>
+      {#if !error}<Loading label={t('Looking for your backups…')} />{/if}
       {#if error}<button class="btn" onclick={loadBackups} disabled={busy}>{t('Try again')}</button>{/if}
     {:else}
       {#if existing.length > 0}

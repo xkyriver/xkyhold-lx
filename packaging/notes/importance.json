@@ -1,0 +1,38 @@
+{
+  "1.0.13": {
+    "importance": "recommended",
+    "why": {
+      "en": "The app opens faster, and Restore no longer keeps you waiting.",
+      "pt-PT": "A app abre mais depressa e o Restaurar já não te deixa à espera."
+    }
+  },
+  "1.0.12": { "importance": "normal" },
+  "1.0.11": {
+    "importance": "recommended",
+    "why": {
+      "en": "A choice made in Settings could be lost.",
+      "pt-PT": "Uma escolha feita nas Definições podia perder-se."
+    }
+  },
+  "1.0.10": {
+    "importance": "important",
+    "why": {
+      "en": "Restoring with \"Keep both\" could lose a file.",
+      "pt-PT": "Restaurar com \"Manter os dois\" podia perder um ficheiro."
+    }
+  },
+  "1.0.9": {
+    "importance": "important",
+    "why": {
+      "en": "Chosen folders could be left out of the backup without a word.",
+      "pt-PT": "Pastas escolhidas podiam ficar fora da cópia sem aviso."
+    }
+  },
+  "1.0.8": {
+    "importance": "important",
+    "why": {
+      "en": "A chosen folder could be left out of the backup without a word.",
+      "pt-PT": "Uma pasta escolhida podia ficar fora da cópia sem aviso."
+    }
+  }
+}

@@ -182,8 +182,14 @@ fn reach(
             let drive = drive_client(settings, limit_kb)?;
             let folder =
                 if create { DriveFolder::open(drive, name)? } else { DriveFolder::open_existing(drive, name)? };
-            folder.warm()?;
-            Ok((Arc::new(folder), None))
+            let folder: Arc<dyn Destination> = Arc::new(folder);
+            if !create {
+                // Thousands of files, seconds to list, and only a backup or a
+                // restore needs them: ready by then, without holding the rest.
+                let ahead = folder.clone();
+                std::thread::spawn(move || ahead.list(Dir::Packs, false).map(|_| ()));
+            }
+            Ok((folder, None))
         }
         Target::Local { path } => {
             let path = std::path::absolute(path)?;
@@ -223,7 +229,7 @@ pub fn open_with_keyring(dest: Arc<dyn Destination>) -> Result<Option<Repo>> {
     let config = Repository::read_config(&dest)?;
     let Ok(store) = SecretService::connect() else { return Ok(None) };
     let Ok(Some(master)) = store.get(&repo_key(&config.repo_id)) else { return Ok(None) };
-    match Repository::open(dest, &Credential::MasterKey(Zeroizing::new(master)), cache_options()) {
+    match Repository::open_known(dest, config, &Credential::MasterKey(Zeroizing::new(master)), cache_options()) {
         Err(Error::WrongKey) => Ok(None),
         other => other.map(Some),
     }
@@ -765,7 +771,7 @@ pub fn what_from_snapshot(snap: &Snapshot) -> What {
 
 /// Picks a backup by id, the start of an id, or `latest`.
 pub fn pick(repo: &Repo, wanted: &str) -> Result<Snapshot> {
-    let snapshots = repo.list_snapshots()?;
+    let snapshots = repo.known_snapshots()?;
     let found = if wanted == "latest" {
         snapshots.last().cloned()
     } else {

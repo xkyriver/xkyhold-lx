@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The app is ready sooner with a backup in Google Drive, and Home shows how
+  your files are at once, while the backup is still opening.
+- Restore shows the list of backups much sooner, and no longer asks Google
+  Drive for the whole list again every 20 seconds. While it did, opening a
+  folder could fail.
+- When something takes a while to load, a spinner and turning words show that
+  the app is working.
+- The notice of a new version lists what is new, also in the versions you
+  skipped, and says how important it is and why.
+
 ## 1.0.12 — 2026-12-26
 
 - Home answers first: how your files are, when the last backup was and the

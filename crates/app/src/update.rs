@@ -91,9 +91,23 @@ pub struct Latest {
     pub date: String,
     #[serde(default)]
     pub notes: BTreeMap<String, String>,
+    /// This version and the ones before it, newest first (from 1.0.13).
+    #[serde(default)]
+    pub releases: Vec<ReleaseRef>,
     pub page: String,
     #[serde(default)]
     pub files: BTreeMap<String, FileRef>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReleaseRef {
+    pub version: String,
+    #[serde(default)]
+    pub importance: String,
+    #[serde(default)]
+    pub why: BTreeMap<String, String>,
+    #[serde(default)]
+    pub notes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -109,6 +123,25 @@ pub struct Available {
     pub version: String,
     /// The release page; always under [`RELEASES`].
     pub page: String,
+    #[serde(default)]
+    pub notes_en: String,
+    #[serde(default)]
+    pub notes_pt: String,
+    /// Every version this computer does not have yet, newest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<ReleaseNote>,
+}
+
+/// What one version brings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleaseNote {
+    pub version: String,
+    /// `normal`, `recommended` or `important`.
+    pub importance: String,
+    #[serde(default)]
+    pub why_en: String,
+    #[serde(default)]
+    pub why_pt: String,
     #[serde(default)]
     pub notes_en: String,
     #[serde(default)]
@@ -162,8 +195,25 @@ impl Latest {
     fn available(&self) -> Available {
         // A page anywhere else is not followed: the release list instead.
         let page = if self.page.starts_with(RELEASES) { self.page.clone() } else { format!("{RELEASES}latest") };
-        let note = |lang: &str| self.notes.get(lang).cloned().unwrap_or_default();
-        Available { version: self.version.clone(), page, notes_en: note("en"), notes_pt: note("pt-PT") }
+        let of = |texts: &BTreeMap<String, String>, lang: &str| texts.get(lang).cloned().unwrap_or_default();
+        let releases = self.releases.iter().filter(|r| is_newer(&r.version, CURRENT)).map(|r| ReleaseNote {
+            version: r.version.clone(),
+            importance: match r.importance.as_str() {
+                known @ ("recommended" | "important") => known.into(),
+                _ => "normal".into(),
+            },
+            why_en: of(&r.why, "en"),
+            why_pt: of(&r.why, "pt-PT"),
+            notes_en: of(&r.notes, "en"),
+            notes_pt: of(&r.notes, "pt-PT"),
+        });
+        Available {
+            version: self.version.clone(),
+            page,
+            notes_en: of(&self.notes, "en"),
+            notes_pt: of(&self.notes, "pt-PT"),
+            releases: releases.collect(),
+        }
     }
 }
 
@@ -336,7 +386,9 @@ pub fn tidy_after_update() {
 /// What to show now: the version found, unless it is not newer than this
 /// one (an update already installed) or was set aside.
 pub fn shown(settings: &Settings) -> Option<Available> {
-    let found = settings.update_latest.clone()?;
+    let mut found = settings.update_latest.clone()?;
+    // Found by an older version of the app: some may be installed by now.
+    found.releases.retain(|r| is_newer(&r.version, CURRENT));
     (is_newer(&found.version, CURRENT) && settings.update_skipped.as_deref() != Some(found.version.as_str()))
         .then_some(found)
 }
@@ -406,6 +458,27 @@ mod tests {
         let elsewhere = Latest { page: "https://evil.example/".into(), ..latest };
         assert_eq!(elsewhere.available().page, format!("{RELEASES}latest"));
         assert!(Latest::parse(b"<html>").is_err());
+    }
+
+    #[test]
+    fn versions_skipped_are_told_and_installed_ones_are_not() {
+        let text = format!(
+            r#"{{"version":"99.2.0","page":"p","releases":[
+            {{"version":"99.2.0","importance":"normal","notes":{{"en":"- New","pt-PT":"- Novo"}}}},
+            {{"version":"99.1.0","importance":"important","why":{{"en":"Loss","pt-PT":"Perda"}}}},
+            {{"version":"99.0.0","importance":"tomorrow's word"}},
+            {{"version":"{CURRENT}","importance":"important"}}]}}"#
+        );
+        let found = Latest::parse(text.as_bytes()).unwrap().available();
+        let told: Vec<_> = found.releases.iter().map(|r| (r.version.as_str(), r.importance.as_str())).collect();
+        assert_eq!(told, [("99.2.0", "normal"), ("99.1.0", "important"), ("99.0.0", "normal")]);
+        assert_eq!((found.releases[1].why_pt.as_str(), found.releases[0].notes_en.as_str()), ("Perda", "- New"));
+        // It survives the settings file, and what is installed meanwhile goes.
+        let mut settings = Settings { update_latest: Some(found), ..Settings::default() };
+        settings.update_latest.as_mut().unwrap().releases[2].version = CURRENT.into();
+        let kept: Settings = toml::from_str(&toml::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(kept, settings);
+        assert_eq!(shown(&kept).unwrap().releases.len(), 2);
     }
 
     fn fixture(name: &str) -> Vec<u8> {
@@ -492,6 +565,7 @@ mod tests {
             page: RELEASES.into(),
             notes_en: String::new(),
             notes_pt: String::new(),
+            releases: Vec::new(),
         };
         s.update_latest = Some(found.clone());
         assert_eq!(shown(&s), Some(found));

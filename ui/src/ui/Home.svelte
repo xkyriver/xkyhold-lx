@@ -5,6 +5,7 @@
   import { app, backupNow, checkSummary, checkText, lossesSeen, openBackup, stopJob } from '../state/app.svelte'
   import type { Page } from '../state/app.svelte'
   import Fold from './Fold.svelte'
+  import Loading from './Loading.svelte'
   import PasswordCheck from './PasswordCheck.svelte'
   import Row from './Row.svelte'
   import ShutdownOption from './ShutdownOption.svelte'
@@ -33,7 +34,7 @@
   const target = $derived(status.settings.backup)
 
   const title = $derived.by(() => {
-    if (app.opening) return t('Opening your backup…')
+    if (!last && app.opening) return t('Opening your backup…')
     if (!last) return t('No backup yet')
     if (overdue) return t('Time for a backup')
     if (problems === 1) return t('Your backup needs your attention')
@@ -102,7 +103,13 @@
           {t('Back up now')}
         </button>
       </div>
-    {:else if !app.opening}
+    {:else if app.opening}
+      <!-- What is known shows at once; only the button waits. -->
+      <div class="row">
+        <button class="btn primary big" disabled>{t('Back up now')}</button>
+        <Loading label={t('Opening your backup…')} />
+      </div>
+    {:else}
       <div><button class="btn primary" onclick={openBackup}>{t('Try again')}</button></div>
     {/if}
   </StatusCard>

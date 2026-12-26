@@ -48,6 +48,12 @@ Um ficheiro `latest.json`, publicado como ficheiro de cada release e lido em
   "version": "1.1.0",
   "date": "2026-11-20T10:00:00Z",
   "notes": { "en": "…", "pt-PT": "…" },
+  "releases": [
+    {
+      "version": "1.1.0", "importance": "recommended",
+      "why": { "en": "…", "pt-PT": "…" }, "notes": { "en": "…", "pt-PT": "…" }
+    }
+  ],
   "page": "https://github.com/xkyriver/xkyhold-lx/releases/tag/v1.1.0",
   "files": {
     "appimage-x86_64": { "url": "…", "size": 109193720, "signature": "…" },
@@ -56,6 +62,12 @@ Um ficheiro `latest.json`, publicado como ficheiro de cada release e lido em
   }
 }
 ```
+
+`releases` (a partir da 1.0.13) traz esta versão e as anteriores, da mais nova para a mais antiga, até dez, para quem saltou versões. As apps até à 1.0.12 ignoram-no e leem só `notes`. A importância e a razão, numa frase, vêm de `packaging/notes/importance.json`; o `scripts/release` recusa uma versão que lá não esteja:
+
+- **`normal`**: melhorias ou aspeto. Não mostra etiqueta.
+- **`recommended`** ("Recomendada"): corrige falhas.
+- **`important`** ("Importante"): segurança, ou risco de perder ficheiros.
 
 Porquê este caminho e não a API do GitHub: é um ficheiro estático (sem limite de pedidos por IP), sai no mesmo ato da release (não depende de um deploy do site) e o próprio `latest.json` também é assinado (`latest.json.sig`), para ninguém conseguir anunciar uma versão falsa.
 
@@ -67,7 +79,7 @@ Porquê este caminho e não a API do GitHub: é um ficheiro estático (sem limit
 
 ### 4.3 O que o utilizador vê
 
-- **Início:** faixa "Está disponível o XkyHold-lx 1.1.0." com **Atualizar**, **O que mudou** (as notas, na língua da app) e **Agora não** (esconde até à versão seguinte).
+- **Início:** cartão "Está disponível o XkyHold-lx 1.1.0." com a importância e a razão (das versões por instalar, conta a mais importante), as três primeiras novidades à vista e "Mostrar mais N, desde a versão X" para o resto, versão a versão. Depois, **Atualizar** e **Agora não** (esconde até à versão seguinte). O cartão é desenhado pela versão instalada: só se vê assim a partir da atualização a seguir à 1.0.13.
 - **Definições → Acerca:** versão instalada, última procura, "Procurar agora", o interruptor, e a mesma ação de atualizar.
 - Durante a atualização: progresso da transferência, depois "A verificar…", depois **Reiniciar agora**.
 

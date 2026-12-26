@@ -555,7 +555,7 @@ struct SnapInfo {
 async fn snapshots(state: State<'_, AppState>) -> Res<Vec<SnapInfo>> {
     let guard = state.session()?;
     let session = guard.as_ref().ok_or_else(|| ui("locked", "the backup is not open"))?;
-    let list = session.repo.list_snapshots()?;
+    let list = session.repo.known_snapshots()?;
     Ok(list
         .into_iter()
         .rev()
@@ -590,7 +590,7 @@ fn decode_path(path: &[String]) -> Res<Vec<Vec<u8>>> {
 }
 
 fn find_snapshot(repo: &Repo, id: &str) -> Res<Snapshot> {
-    Ok(xkyhold_app::pick(repo, id)?)
+    Ok(repo.known_snapshot(id)?)
 }
 
 #[tauri::command]

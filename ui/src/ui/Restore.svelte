@@ -10,6 +10,7 @@
   import { fileCount, formatWhen, i18n, t } from '../lib/i18n.svelte'
   import { app, explain, restoreItems, stopJob } from '../state/app.svelte'
   import Icon from './Icon.svelte'
+  import Loading from './Loading.svelte'
   import Row from './Row.svelte'
   import StatusCard from './StatusCard.svelte'
   import Unlock from './Unlock.svelte'
@@ -42,9 +43,12 @@
   const chosen = $derived(level ? level.entries.filter((e) => ticked[e.id]) : [])
   const working = $derived(app.job?.kind === 'restore' || app.job?.kind === 'check')
 
+  // On its own, so that reading the state every 20 seconds does not ask for
+  // the whole list again.
+  const ready = $derived(status.open && !app.job)
   $effect(() => {
     void app.generation
-    if (status.open && !app.job) {
+    if (ready) {
       api.snapshots().then(
         (s) => {
           list = s
@@ -220,15 +224,19 @@
   {:else}
     <div class="head">
       <h1>{t('Restore')}</h1>
-      <p class="muted">{app.opening ? t('Opening your backup…') : t('Open your backup first.')}</p>
+      {#if app.opening}<Loading label={t('Opening your backup…')} />{:else}<p class="muted">{t('Open your backup first.')}</p>{/if}
     </div>
   {/if}
 {:else if !snapshot}
   <div class="head">
     <h1>{t('Restore')}</h1>
-    <p class="muted">
-      {#if list === null}{error ?? t('Loading…')}{:else if list.length === 0}{t('There is nothing to restore yet.')}{:else}{t('Pick a date to see what is inside.')}{/if}
-    </p>
+    {#if list === null && !error}
+      <Loading />
+    {:else}
+      <p class="muted">
+        {#if list === null}{error}{:else if list.length === 0}{t('There is nothing to restore yet.')}{:else}{t('Pick a date to see what is inside.')}{/if}
+      </p>
+    {/if}
   </div>
   {#if list && list.length > 0}
     {@const latest = list[0]}
@@ -276,13 +284,13 @@
   {#if error}<div class="banner warn" role="alert"><span>{error}</span></div>{/if}
 
   {#if !level}
-    {#if loading}<p class="muted">{t('Loading…')}</p>{/if}
+    {#if loading}<Loading />{/if}
   {:else if level.entries.length === 0}
     <p class="muted">{t('This folder is empty.')}</p>
   {:else}
     <section class="stack tight">
       <div class="row between small">
-        <span class="muted hint">{t('Tick the files and folders you want back.')}</span>
+        {#if loading}<Loading />{:else}<span class="muted hint">{t('Tick the files and folders you want back.')}</span>{/if}
         <button class="link" onclick={() => toggleAll(chosen.length < choosable.length)}>
           {chosen.length < choosable.length ? t('Select all') : t('Select none')}
         </button>

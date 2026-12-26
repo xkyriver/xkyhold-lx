@@ -71,6 +71,17 @@ export interface Available {
   page: string
   notes_en: string
   notes_pt: string
+  /** Every version not installed yet, newest first; absent before 1.0.13. */
+  releases?: ReleaseNote[]
+}
+
+export interface ReleaseNote {
+  version: string
+  importance: 'normal' | 'recommended' | 'important'
+  why_en: string
+  why_pt: string
+  notes_en: string
+  notes_pt: string
 }
 
 export interface Status {
