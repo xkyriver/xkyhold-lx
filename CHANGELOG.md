@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.13 — 2026-12-26
 
 - The app is ready sooner with a backup in Google Drive, and Home shows how
   your files are at once, while the backup is still opening.

@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.13" date="2026-12-26">
+      <description>
+        <p>Opens faster with Google Drive, Restore no longer keeps you waiting, and the notice of a new version says what it brings and how important it is.</p>
+        <p xml:lang="pt-PT">Abre mais depressa com o Google Drive, o Restaurar já não te deixa à espera e o aviso de uma versão nova diz o que traz e que importância tem.</p>
+      </description>
+    </release>
     <release version="1.0.12" date="2026-12-26">
       <description>
         <p>Home and Restore have a new look: what matters first, backups by month, and the Restore button always in sight.</p>
