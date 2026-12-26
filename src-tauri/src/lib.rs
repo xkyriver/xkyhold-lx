@@ -1196,6 +1196,26 @@ async fn report_email(gmail: bool, subject: String, body: String) -> Res<()> {
     Ok(xkyhold_app::report::open_email(gmail, &subject, &body)?)
 }
 
+/// The pages the bottom of the window links to, and nothing else.
+fn page_url(page: &str, portuguese: bool) -> Option<&'static str> {
+    Some(match (page, portuguese) {
+        ("privacy", false) => "https://xkyhold.xkyriver.com/privacy.html#linux",
+        ("privacy", true) => "https://xkyhold.xkyriver.com/privacy.html#linux-pt",
+        ("terms", false) => "https://xkyhold.xkyriver.com/terms.html",
+        ("terms", true) => "https://xkyhold.xkyriver.com/terms.html#pt",
+        ("source", _) => "https://github.com/xkyriver/xkyhold-lx",
+        _ => return None,
+    })
+}
+
+/// Opens one of those pages in the browser.
+#[tauri::command]
+async fn open_page(page: String, portuguese: bool) -> Res<()> {
+    let url = page_url(&page, portuguese).ok_or_else(|| ui("usage", "unknown page"))?;
+    xkyhold_app::host::command("xdg-open").arg(url).spawn().map_err(Error::from)?;
+    Ok(())
+}
+
 /// The window may close; when a job runs it asks first.
 #[tauri::command]
 fn close_now(app: AppHandle) {
@@ -1252,6 +1272,7 @@ pub fn run() {
             close_now,
             report_details,
             report_email,
+            open_page,
             update_check,
             update_skip,
             open_release,
@@ -1276,6 +1297,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_pages_open() {
+        for page in ["privacy", "terms", "source"] {
+            assert!(page_url(page, true).unwrap().starts_with("https://"));
+        }
+        assert_eq!(page_url("https://example.com", false), None);
+    }
 
     /// Settings live in the home folder, so the test itself runs in another
     /// process, with a home, a lock and (no) keyring of its own.

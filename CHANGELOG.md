@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The bottom of the window has the same links in XkyHold, XkyHold-lx and
+  XkyHold-wd: report a problem, privacy, terms and source code.
+
 ## 1.0.15 — 2026-12-26
 
 - "Report a problem", in Settings and at the bottom of the window, prepares an

@@ -220,6 +220,8 @@ export const api = {
   reportDetails: (language: string) => invoke<string>('report_details', { language }),
   /** A new message in Gmail, or in the person's mail program. */
   reportEmail: (gmail: boolean, subject: string, body: string) => invoke<void>('report_email', { gmail, subject, body }),
+  /** A page of the site or the code, in the browser. */
+  openPage: (page: 'privacy' | 'terms' | 'source', portuguese: boolean) => invoke<void>('open_page', { page, portuguese }),
   closeNow: () => invoke<void>('close_now'),
   updateCheck: (now: boolean) => invoke<Available | null>('update_check', { now }),
   updateSkip: (version: string) => invoke<void>('update_skip', { version }),

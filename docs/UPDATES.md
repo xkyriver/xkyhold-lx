@@ -106,6 +106,10 @@ Se a app estiver aberta noutra janela ou a correr uma passagem automática (lock
 
 Um script `scripts/release` que, a partir dos pacotes compilados: calcula o `SHA256SUMS`, assina cada pacote e o `latest.json` (a palavra-passe da chave é pedida ao proprietário no momento; um passo dele, com aviso antes), e deixa tudo em `target/release-<versão>/` pronto para publicar. Publicar continua a precisar do "sim" do proprietário.
 
+### 4.7 XkyHold-wd
+
+A pedido do proprietário (26/12/2026), a partir da 1.0.7. Procura e avisa como a lx (4.2 e 4.3), mas não descarrega nem instala: o botão abre a página da versão. Por isso o `latest.json` dela não é assinado e não traz `files`; a app só abre endereços dentro das releases dela. Instalar pela app pediria a assinatura do proprietário em cada versão, como aqui.
+
 ## 5. Decisões do proprietário
 
 **Decididas a 15/11/2026:** o proprietário aceitou as cinco recomendações ("Sim, envia", pela sessão do plano base). A coluna "Recomendação" é a decisão.

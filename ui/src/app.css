@@ -505,26 +505,15 @@ progress {
   color: var(--muted);
 }
 
-.footer a {
+.footer .link {
+  font-size: inherit;
   color: inherit;
 }
 
 /* The author's credit, as in XkyNext: never translated. */
-.footer .link {
-  font-size: inherit;
-}
-
 .footer .credit {
   color: var(--accent);
   font-weight: 600;
-}
-
-.footer select {
-  width: auto;
-  padding: 2px 6px;
-  font-size: 0.8125rem;
-  color: var(--muted);
-  background: transparent;
 }
 
 /* Not wide enough for the name, the sections and the account in one line. */

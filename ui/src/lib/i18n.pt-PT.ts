@@ -452,4 +452,7 @@ export const ptPT: Record<string, string> = {
   'Close': 'Fechar',
   'The report is long, so it was copied. Paste it into the email.': 'O relatório é longo, por isso foi copiado. Cola-o no email.',
   '(Paste the report here.)': '(Cola o relatório aqui.)',
+  'Privacy': 'Privacidade',
+  'Terms': 'Termos',
+  'Source code': 'Código-fonte',
 }

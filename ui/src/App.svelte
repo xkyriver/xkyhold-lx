@@ -3,7 +3,7 @@
   import { t } from './lib/i18n.svelte'
   import { reminder } from './lib/reminder'
   import { api } from './lib/api'
-  import { app, backupNow, cancelPowerOff, powerOffNow, signIn, start, stopJob } from './state/app.svelte'
+  import { app, backupNow, cancelPowerOff, openPage, powerOffNow, signIn, start, stopJob } from './state/app.svelte'
   import type { View } from './state/app.svelte'
   import AccountMenu from './ui/AccountMenu.svelte'
   import Home from './ui/Home.svelte'
@@ -158,6 +158,9 @@
   <footer class="footer">
     <span>XkyHold-lx v{app.status?.version ?? ''} <span class="credit">by xkyriver on xion</span></span>
     <button class="link" onclick={() => (app.reporting = true)}>{t('Report a problem')}</button>
+    <button class="link" onclick={() => openPage('privacy')}>{t('Privacy')}</button>
+    <button class="link" onclick={() => openPage('terms')}>{t('Terms')}</button>
+    <button class="link" onclick={() => openPage('source')}>{t('Source code')}</button>
     {#if app.job && app.view !== 'home' && app.job.kind === 'backup'}
       <span>{t('Backing up…')} {formatBytes(app.job.bytes)}</span>
     {/if}

@@ -4,7 +4,7 @@
 import { api, on } from '../lib/api'
 import type { Available, JobDone, LastCheck, Secret, Settings, Status, UiError } from '../lib/api'
 import { formatBytes } from '../lib/format'
-import { applyLanguage, fileCount, formatWhen, t } from '../lib/i18n.svelte'
+import { applyLanguage, fileCount, formatWhen, i18n, t } from '../lib/i18n.svelte'
 
 export type View = 'home' | 'restore' | 'settings'
 /** The pages inside Settings. */
@@ -468,6 +468,11 @@ export async function startUpdate(): Promise<void> {
 
 export async function restartAfterUpdate(): Promise<void> {
   await api.updateRestart().catch(fail)
+}
+
+/** "Privacy", "Terms" and "Source code", in the browser. */
+export async function openPage(page: 'privacy' | 'terms' | 'source'): Promise<void> {
+  await api.openPage(page, i18n.lang === 'pt-PT').catch(fail)
 }
 
 export async function start(): Promise<void> {
