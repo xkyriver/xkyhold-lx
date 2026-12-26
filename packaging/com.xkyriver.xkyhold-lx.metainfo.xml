@@ -45,6 +45,12 @@
   </keywords>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.15" date="2026-12-26">
+      <description>
+        <p>Report a problem by email from the app, with technical details you can read first.</p>
+        <p xml:lang="pt-PT">Reporta um problema por email a partir da app, com detalhes técnicos que podes ler antes.</p>
+      </description>
+    </release>
     <release version="1.0.14" date="2026-12-26">
       <description>
         <p>The Google account of your backup is always in sight, and you can move to another account without losing the one you have until the new backup is ready.</p>

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.15 — 2026-12-26
 
 - "Report a problem", in Settings and at the bottom of the window, prepares an
   email that you send yourself, in Gmail or another email app. Its technical details can be read first and left
