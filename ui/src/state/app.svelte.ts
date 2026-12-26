@@ -7,6 +7,8 @@ import { formatBytes } from '../lib/format'
 import { applyLanguage, fileCount, t } from '../lib/i18n.svelte'
 
 export type View = 'home' | 'restore' | 'settings'
+/** The pages inside Settings. */
+export type Page = 'what' | 'check' | 'place' | 'password' | 'about'
 
 /** The shortest password a backup accepts. */
 export const MIN_PASSWORD = 8
@@ -24,6 +26,8 @@ export const app = $state({
   ready: false,
   status: null as Status | null,
   view: 'home' as View,
+  /** The page open in Settings; null for its list. */
+  page: null as Page | null,
   /** The configured backup could not be opened with the keyring: ask for the password. */
   needsPassword: false,
   opening: false,
@@ -143,8 +147,14 @@ function applyTheme(theme: string): void {
   else delete document.documentElement.dataset.theme
 }
 
+/** Counts the settings saved here, see `refresh`. */
+let saves = 0
+
 export async function refresh(): Promise<Status> {
+  const before = saves
   const status = await api.status()
+  // It takes a while: a choice made meanwhile is newer than this answer.
+  if (saves !== before && app.status) status.settings = app.status.settings
   app.status = status
   applyLanguage(status.settings.language)
   applyTheme(status.settings.theme)
@@ -197,8 +207,10 @@ export async function signIn(): Promise<boolean> {
 export const cancelSignIn = (): Promise<void> => api.cancelSignIn()
 
 export async function saveSettings(patch: Parameters<typeof api.saveSettings>[0]): Promise<void> {
+  saves++
   try {
     const saved = await api.saveSettings(patch)
+    saves++
     if (app.status) app.status.settings = saved
     applyLanguage(saved.language)
     applyTheme(saved.theme)

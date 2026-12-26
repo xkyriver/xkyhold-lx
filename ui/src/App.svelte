@@ -55,7 +55,7 @@
     {#if app.ready && !inWizard}
       <nav class="tabs" aria-label={t('Sections')}>
         {#each tabs as tab (tab.id)}
-          <button class="tab" aria-current={app.view === tab.id ? 'page' : undefined} onclick={() => (app.view = tab.id)}>
+          <button class="tab" aria-current={app.view === tab.id ? 'page' : undefined} onclick={() => ((app.view = tab.id), (app.page = null))}>
             {t(tab.label)}
           </button>
         {/each}

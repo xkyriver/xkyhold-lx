@@ -7,6 +7,8 @@
   import type { FolderInfo, Unsaved, What } from '../lib/api'
   import { formatBytes } from '../lib/format'
   import { t } from '../lib/i18n.svelte'
+  import Icon from './Icon.svelte'
+  import Row from './Row.svelte'
   import Tree from './Tree.svelte'
 
   let { what, change, fresh = false }: { what: What; change: (what: What) => void; fresh?: boolean } = $props()
@@ -96,10 +98,17 @@
     return on ? [...rest, path].sort() : rest
   }
 
+  let before: string[] = []
   function setMode(toOnly: boolean) {
     choosingOnly = toOnly
     browsing = toOnly
-    if (!toOnly) update({ only: [] })
+    if (!toOnly) {
+      if (what.only.length > 0) before = [...what.only]
+      update({ only: [] })
+    } else if (what.only.length === 0 && before.length > 0) {
+      // Changing one's mind brings the chosen folders back.
+      update({ only: before })
+    }
   }
 
   function savePatterns() {
@@ -161,15 +170,31 @@
     return id ? t(LABELS[id]) : null
   }
 
-  // Suggestions this computer has nothing for stay folded.
-  let showEmpty = $state(false)
-  const isEmpty = (id: string) => !!sizes && !sizes[id]
-  const emptyCount = $derived(Object.keys(LABELS).filter(isEmpty).length)
-  const shown = (ids: string[]) => ids.filter((id) => showEmpty || !isEmpty(id))
-
-  const outIds = $derived(Object.keys(LABELS).filter((id) => isOut(id) && !isEmpty(id)))
+  // At first only the largest suggestions, in an order that ticking does
+  // not change; the others are one click away.
+  const FEW = 4
+  let showAll = $state(false)
+  const largest = $derived(
+    Object.keys(LABELS)
+      .filter((id) => sizes?.[id] && !outByFolders(id))
+      .sort((a, b) => sizes![b] - sizes![a])
+      .slice(0, FEW),
+  )
   // Sizes are of the whole home folder: no total when only part is saved.
-  const outSize = $derived(sizes && what.only.length === 0 ? outIds.reduce((sum, id) => sum + (sizes![id] ?? 0), 0) : null)
+  const outSize = $derived(
+    sizes && what.only.length === 0 ? what.presets.reduce((sum, id) => sum + (sizes![id] ?? 0), 0) : 0,
+  )
+  const names = (list: string[]) =>
+    list.length > 3 ? t('{names} and {n} more', { names: list.slice(0, 3).join(', '), n: list.length - 3 }) : list.join(', ')
+  const disksOut = $derived(mounts.filter((m) => !diskKept(m)).length)
+  const advancedValue = $derived(
+    [
+      what.patterns.length === 1 ? t('1 pattern') : what.patterns.length > 1 ? t('{n} patterns', { n: what.patterns.length }) : '',
+      disksOut === 1 ? t('1 other disk is not saved') : disksOut > 1 ? t('{n} other disks are not saved', { n: disksOut }) : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  )
 
   // Until 1.0.5 a tick on a suggestion meant the opposite: say so once.
   const SEEN = 'ticks-mean-saved'
@@ -183,14 +208,73 @@
   }
 </script>
 
-{#snippet state(kept: boolean)}
-  <span class="state small" class:kept aria-hidden="true">{kept ? t('In the backup') : t('Left out')}</span>
+{#snippet folders()}
+  {#if browsing}
+    {#if only}
+      <Tree mode="only" chosen={what.only} {leftOut} crossed={what.cross_mounts} {covered} toggle={chooseOnly} close={() => (browsing = false)} />
+    {:else}
+      <Tree
+        mode="leave-out"
+        chosen={what.leave_out}
+        crossed={mounts.filter(diskKept)}
+        {covered}
+        toggle={(p, on) => update({ leave_out: toggleIn(what.leave_out, p, on) })}
+        close={() => (browsing = false)}
+      />
+    {/if}
+  {:else}
+    <div class="group">
+      {#if only}
+        <Row
+          icon="folder"
+          label={t('Choose folders')}
+          value={what.only.length === 0
+            ? t('Choose at least one folder. Until you do, the whole home folder is saved.')
+            : names(saved) || t('None of the folders you chose.')}
+          warn={saved.length === 0}
+          open={() => (browsing = true)}
+        />
+      {:else}
+        <Row
+          icon="folder"
+          label={t('Leave out folders')}
+          value={leftOut.length > 0 ? names(leftOut) : t('None')}
+          open={() => (browsing = true)}
+        />
+      {/if}
+    </div>
+    {#if only && what.only.length > 0 && leftOut.length > 0}
+      <p class="small muted note">{t('Left out inside them: {names}', { names: names(leftOut) })}</p>
+    {/if}
+  {/if}
 {/snippet}
 
-<div class="stack">
-  <div class="stack tight" role="radiogroup" aria-label={t('What to save')}>
-    <label class="option"><input type="radio" checked={!only} onchange={() => setMode(false)} /> {t('My whole home folder')}</label>
-    <label class="option"><input type="radio" checked={only} onchange={() => setMode(true)} /> {t('Only some folders')}</label>
+{#snippet suggestion(id: string)}
+  <label class="line">
+    <input
+      type="checkbox"
+      checked={isKept(id)}
+      disabled={outByFolders(id) && !isOut(id)}
+      onchange={(e) => update({ presets: toggleIn(what.presets, id, !e.currentTarget.checked) })}
+    />
+    <span class="grow">
+      {t(LABELS[id])}
+      {#if outByFolders(id) && !isOut(id)}
+        <span class="hint small muted">{what.only.length > 0 ? t('not in the folders you chose') : t('left out with its folder')}</span>
+      {:else if isOut(id) && GROUPS[1].ids.includes(id)}
+        <span class="hint small muted">{t('Left out: it may hold things you cannot get again.')}</span>
+      {:else if showAll && HINTS[id]}
+        <span class="hint small muted">{t(HINTS[id])}</span>
+      {/if}
+    </span>
+    <span class="small muted size">{presetSize(id)}</span>
+  </label>
+{/snippet}
+
+<div class="stack loose">
+  <div class="modes" role="radiogroup" aria-label={t('What to save')}>
+    <label><input type="radio" name="what-mode" checked={!only} onchange={() => setMode(false)} />{t('Whole home folder')}</label>
+    <label><input type="radio" name="what-mode" checked={only} onchange={() => setMode(true)} />{t('Only some folders')}</label>
   </div>
 
   {#if changed}
@@ -199,27 +283,6 @@
       <button class="btn" onclick={gotIt}>{t('Got it')}</button>
     </div>
   {/if}
-
-  <p class="small muted">{t('Ticked goes into the backup. Unticked stays out.')}</p>
-
-  <dl class="summary small">
-    {#if only}
-      <dt>{t('In the backup')}</dt>
-      <dd>{what.only.length === 0 ? t('Choose at least one folder. Until you do, the whole home folder is saved.') : saved.join(', ') || t('None of the folders you chose.')}</dd>
-    {/if}
-    <dt>{t('Left out')}</dt>
-    <dd>
-      {#if leftOut.length > 0}<div>{leftOut.join(', ')}</div>{/if}
-      {#if outIds.length > 0}
-        <div>
-          {outIds.map((id) => t(LABELS[id])).join(', ')}
-          {#if outSize !== null}<strong>· {formatBytes(outSize)}</strong>{/if}
-        </div>
-      {/if}
-      {#if what.patterns.length > 0}<div>{what.patterns.join(', ')}</div>{/if}
-      {#if leftOut.length === 0 && outIds.length === 0 && what.patterns.length === 0}{t('Nothing you chose.')}{/if}
-    </dd>
-  </dl>
 
   {#each missing as path (path)}
     <div class="banner warn" role="status">
@@ -235,22 +298,34 @@
     </div>
   {/each}
 
-  {#if browsing}
-    {#if only}
-      <Tree mode="only" chosen={what.only} {leftOut} crossed={what.cross_mounts} {covered} toggle={chooseOnly} close={() => (browsing = false)} />
+  {#if only}<div class="stack tight">{@render folders()}</div>{/if}
+
+  <section class="stack tight">
+    <div class="row between">
+      <h2 class="group-title">{t('Ticked goes into the backup')}</h2>
+      {#if outSize > 0}<span class="small muted note">{t('{size} left out', { size: formatBytes(outSize) })}</span>{/if}
+    </div>
+    {#if showAll}
+      {#each GROUPS as group (group.title)}
+        <p class="small muted note about"><strong>{t(group.title)}.</strong> {t(group.about)}</p>
+        <div class="group">
+          {#each group.ids as id (id)}{@render suggestion(id)}{/each}
+        </div>
+      {/each}
     {:else}
-      <Tree
-        mode="leave-out"
-        chosen={what.leave_out}
-        crossed={mounts.filter(diskKept)}
-        {covered}
-        toggle={(p, on) => update({ leave_out: toggleIn(what.leave_out, p, on) })}
-        close={() => (browsing = false)}
-      />
+      <div class="group">
+        {#each largest as id (id)}{@render suggestion(id)}{/each}
+        {#if !sizes}<div class="line small muted" role="status">{t('Looking for large folders…')}</div>{/if}
+        <Row label={t('Show all {n}', { n: Object.keys(LABELS).length })} open={() => (showAll = true)} />
+      </div>
     {/if}
-  {:else}
-    <div><button class="btn" onclick={() => (browsing = true)}>{t('Choose folders…')}</button></div>
-  {/if}
+    {#if showAll}
+      <div><button class="link small note" onclick={() => (showAll = false)}>{t('Show fewer')}</button></div>
+    {/if}
+    {#if what.only.length > 0}
+      <p class="small muted note">{t('Sizes are for your whole home folder.')}</p>
+    {/if}
+  </section>
 
   {#each cloud as f (f.name)}
     <div class="banner info">
@@ -259,118 +334,90 @@
     </div>
   {/each}
 
-  {#if what.only.length > 0}
-    <p class="small muted">{t('Only what is inside the folders you chose is saved. The sizes below are for your whole home folder.')}</p>
-  {/if}
+  {#if !only}<div class="stack tight">{@render folders()}</div>{/if}
 
-  {#each GROUPS as group (group.title)}
-    {#if shown(group.ids).length > 0}
-      <fieldset>
-        <legend>{t(group.title)}</legend>
-        <p class="small muted about">{t(group.about)}</p>
-        {#each shown(group.ids) as id (id)}
-          <label class="check item">
-            <input
-              type="checkbox"
-              checked={isKept(id)}
-              disabled={outByFolders(id) && !isOut(id)}
-              onchange={(e) => update({ presets: toggleIn(what.presets, id, !e.currentTarget.checked) })}
-            />
-            <span class="grow">
-              {t(LABELS[id])}
-              {#if HINTS[id]}<span class="hint small muted">{t(HINTS[id])}</span>{/if}
-              {#if outByFolders(id) && !isOut(id)}
-                <span class="hint small muted">{what.only.length > 0 ? t('not in the folders you chose') : t('left out above, with its folder')}</span>
-              {/if}
-            </span>
-            <span class="small muted size">{presetSize(id)}</span>
-            {@render state(isKept(id))}
-          </label>
-        {/each}
-      </fieldset>
-    {/if}
-  {/each}
-  {#if emptyCount > 0}
-    <div>
-      <button class="link small" aria-expanded={showEmpty} onclick={() => (showEmpty = !showEmpty)}>
-        {showEmpty ? t('Show fewer') : t('Show {n} more, empty on this computer', { n: emptyCount })}
-      </button>
-    </div>
-  {/if}
-
-  {#if mounts.length > 0}
-    <fieldset class="stack tight">
-      <legend>{t('Other disks inside your home folder')}</legend>
-      <p class="small muted">{t('They are not saved unless you tick them.')}</p>
-      {#each mounts as m (m)}
-        <label class="check item">
-          <input
-            type="checkbox"
-            checked={diskKept(m)}
-            disabled={diskChosen(m) || !diskReached(m)}
-            onchange={(e) => update({ cross_mounts: toggleIn(what.cross_mounts, m, e.currentTarget.checked) })}
-          />
-          <span class="grow">
-            {m}
-            {#if diskChosen(m) && !what.only.includes(m)}
-              <span class="hint small muted">{t('only the folders you chose in it')}</span>
-            {:else if !diskChosen(m) && !diskReached(m)}
-              <span class="hint small muted">{t('in a place that is left out')}</span>
-            {/if}
-          </span>
-          {@render state(diskKept(m))}
-        </label>
-      {/each}
-    </fieldset>
-  {/if}
-
-  <details>
-    <summary class="small">{t('Leave out by pattern')}</summary>
-    <div class="stack tight">
-      <label for="patterns" class="small muted">{t('One pattern per line, from your home folder: Videos/*.iso. Start it with **/ to look in every folder: **/*.iso')}</label>
-      <textarea id="patterns" rows="3" bind:value={patternText} onblur={savePatterns} spellcheck="false"></textarea>
+  <details class="group">
+    <summary class="line">
+      <span class="grow">
+        {t('Advanced')}
+        {#if advancedValue}<span class="hint small muted">{advancedValue}</span>{/if}
+      </span>
+      <span class="arrow"><Icon name="next" size={18} /></span>
+    </summary>
+    <div class="inside stack">
+      {#if mounts.length > 0}
+        <fieldset>
+          <legend>{t('Other disks inside your home folder')}</legend>
+          <p class="small muted">{t('They are not saved unless you tick them.')}</p>
+          {#each mounts as m (m)}
+            <label class="disk">
+              <input
+                type="checkbox"
+                checked={diskKept(m)}
+                disabled={diskChosen(m) || !diskReached(m)}
+                onchange={(e) => update({ cross_mounts: toggleIn(what.cross_mounts, m, e.currentTarget.checked) })}
+              />
+              <span class="grow">
+                {m}
+                {#if diskChosen(m) && !what.only.includes(m)}
+                  <span class="hint small muted">{t('only the folders you chose in it')}</span>
+                {:else if !diskChosen(m) && !diskReached(m)}
+                  <span class="hint small muted">{t('in a place that is left out')}</span>
+                {/if}
+              </span>
+            </label>
+          {/each}
+        </fieldset>
+      {/if}
+      <div>
+        <label for="patterns">{t('Leave out by pattern')}</label>
+        <p class="small muted">{t('One pattern per line, from your home folder: Videos/*.iso. Start it with **/ to look in every folder: **/*.iso')}</p>
+        <textarea id="patterns" rows="3" bind:value={patternText} onblur={savePatterns} spellcheck="false"></textarea>
+      </div>
+      <p class="small muted">{t('Always left out: caches, the trash and folders marked as caches.')}</p>
     </div>
   </details>
-
-  <p class="small muted">{t('Always left out: caches, the trash and folders marked as caches.')}</p>
 </div>
 
 <style>
-  .option {
+  .loose {
+    gap: 20px;
+  }
+
+  .modes {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    padding: 10px 12px;
-    font-weight: 500;
+    gap: 4px;
+    padding: 4px;
+    background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
+  }
+
+  .modes label {
+    position: relative;
+    flex: 1;
+    margin: 0;
+    padding: 9px 12px;
+    font-size: 0.9375rem;
+    text-align: center;
+    color: var(--muted);
+    border-radius: 10px;
     cursor: pointer;
   }
 
-  .option:has(input:checked) {
-    border-color: var(--accent);
+  .modes input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .modes label:has(input:checked) {
+    color: var(--accent);
     background: var(--accent-soft);
   }
 
-  fieldset {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  legend {
-    margin-bottom: 6px;
-    font-weight: 600;
-  }
-
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    font-weight: 400;
-    cursor: pointer;
+  .modes label:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .grow {
@@ -378,13 +425,12 @@
     min-width: 0;
   }
 
-  .about {
-    margin: 0 0 4px;
+  .note {
+    margin: 0 4px;
   }
 
-  .item {
-    padding: 8px 0;
-    border-top: 1px solid var(--border);
+  .about:not(:first-of-type) {
+    margin-top: 10px;
   }
 
   .hint {
@@ -395,53 +441,56 @@
     white-space: nowrap;
   }
 
-  .state {
-    min-width: 96px;
-    padding: 2px 8px;
-    text-align: center;
-    white-space: nowrap;
-    color: var(--muted);
-    background: var(--surface-2);
-    border-radius: var(--radius-sm);
+  summary {
+    list-style: none;
+    cursor: pointer;
   }
 
-  .state.kept {
-    color: var(--ok);
-    background: var(--ok-soft);
+  .arrow {
+    display: flex;
+    transition: transform 0.12s;
   }
 
-  .summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 6px 14px;
+  details[open] .arrow {
+    transform: rotate(90deg);
+  }
+
+  .inside {
+    padding: 6px 16px 16px;
+  }
+
+  fieldset {
     margin: 0;
-    padding: 12px 14px;
-    background: var(--surface-2);
-    border-radius: var(--radius-sm);
+    padding: 0;
+    border: 0;
   }
 
-  .summary dt {
+  legend {
+    padding: 0;
+    font-size: 0.875rem;
     font-weight: 600;
   }
 
-  .summary dd {
+  .disk {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     margin: 0;
-    color: var(--muted);
-    overflow-wrap: anywhere;
+    padding: 8px 0;
+    font-size: 1rem;
+    font-weight: 400;
+    cursor: pointer;
   }
 
   textarea {
     width: 100%;
+    margin-top: 6px;
+    padding: 8px 10px;
     font: inherit;
     font-family: ui-monospace, monospace;
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 8px 10px;
-  }
-
-  summary {
-    cursor: pointer;
   }
 </style>

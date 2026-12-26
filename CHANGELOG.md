@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Settings is now one short list, with what each thing is set to. What to
+  save, checking the backup, where it is, the password and updates have a page
+  of their own, and problems show in the list itself.
+- "What to save" starts with the suggestions that take the most space; the
+  others are one click away, and patterns and other disks are under
+  "Advanced".
+- Going from "Only some folders" to the whole home folder and back brings the
+  chosen folders back, while the page is open.
+- A choice made while the window was reading its state could show the old
+  value for some seconds, and the next choice could then undo it.
+
 ## 1.0.10 — 2026-12-25
 
 - "Keep both" could restore two files under the same new name, so that one of

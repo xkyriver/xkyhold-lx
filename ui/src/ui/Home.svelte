@@ -129,7 +129,7 @@
       <p class="small muted">
         {t('If you renamed or moved them, choose them again. If you deleted them, take them off the list. Earlier backups that have them are kept until then.')}
       </p>
-      <div class="row end"><button class="btn" onclick={() => (app.view = 'settings')}>{t('Choose what to save')}</button></div>
+      <div class="row end"><button class="btn" onclick={() => ((app.view = 'settings'), (app.page = 'what'))}>{t('Choose what to save')}</button></div>
     </section>
   {/if}
 

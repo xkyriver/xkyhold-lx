@@ -6,6 +6,7 @@
   import { api } from '../lib/api'
   import type { FolderInfo } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
+  import Icon from './Icon.svelte'
 
   let {
     mode,
@@ -127,7 +128,9 @@
             {/if}
           </label>
           {#if !f.always_out && !covered(f) && !otherDisk(f) && f.text_name && (mode === 'only' || ticked(f))}
-            <button class="link" onclick={() => (trail = [...trail, f.name])} aria-label={t('Open {name}', { name: f.name })}>›</button>
+            <button class="into" onclick={() => (trail = [...trail, f.name])} aria-label={t('Open {name}', { name: f.name })}>
+              <Icon name="next" size={18} />
+            </button>
           {/if}
         </li>
       {/each}
@@ -143,8 +146,9 @@
 <style>
   .tree {
     padding: 12px 14px;
-    background: var(--surface-2);
-    border-radius: var(--radius-sm);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
   }
 
   .crumbs {
@@ -164,11 +168,36 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 500;
     cursor: pointer;
+  }
+
+  .option .small {
+    font-weight: 400;
+  }
+
+  .into {
+    display: flex;
+    margin: -6px 0;
+    padding: 6px;
+    color: var(--text);
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .into:hover {
+    background: var(--surface-2);
+  }
+
+  .into:focus-visible {
+    outline: 2px solid var(--accent);
   }
 
   .out {
     color: var(--muted);
-    text-decoration: line-through;
   }
 </style>
