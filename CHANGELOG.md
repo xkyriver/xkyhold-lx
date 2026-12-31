@@ -7,6 +7,7 @@
 - Dates are DD/MM/YYYY with a 24-hour clock in both languages.
 - With no internet connection, the words shown while something loads stop, and
   the window says why.
+- The technical details of a problem report say whether there is a connection.
 - At the bottom of the window, only the name xkyriver has the color of the app.
 
 ## 1.0.17 (2026-12-26)

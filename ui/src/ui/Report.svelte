@@ -15,7 +15,7 @@
   const body = $derived(include && technical ? `${message.trim()}\n\n---\n${technical}` : message.trim())
 
   $effect(() => dialog?.showModal())
-  void api.reportDetails(i18n.lang).then((d) => (technical = d), () => {})
+  void api.reportDetails(i18n.lang).then((d) => (technical = d.replace('\nRecent errors', `\nNetwork: ${navigator.onLine ? 'online' : 'offline'}\nRecent errors`)), () => {})
 
   /** Gmail refuses addresses much longer than 6000; the rest of it is the subject and so on. */
   const MAX_GMAIL_BODY = 5700
