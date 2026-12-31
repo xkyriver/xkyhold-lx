@@ -156,7 +156,7 @@
   </main>
 
   <footer class="footer">
-    <span>XkyHold-lx v{app.status?.version ?? ''} <span class="credit">by xkyriver on xion</span></span>
+    <span>XkyHold-lx v{app.status?.version ?? ''} by <span class="credit">xkyriver</span> on xion</span>
     <button class="link" onclick={() => (app.reporting = true)}>{t('Report a problem')}</button>
     <button class="link" onclick={() => openPage('privacy')}>{t('Privacy')}</button>
     <button class="link" onclick={() => openPage('terms')}>{t('Terms')}</button>
