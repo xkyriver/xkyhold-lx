@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { i18n, t } from '../lib/i18n.svelte'
   import { NEWS, type News } from '../lib/news'
 
-  let { unseen, close }: { unseen: News[]; close: () => void } = $props()
+  let { unseen, onlyUnseen, close }: { unseen: News[]; /** From the notice: what was read before is not repeated. */ onlyUnseen: boolean; close: () => void } = $props()
+
+  let all = $state(untrack(() => !onlyUnseen))
+  const shown = $derived(all ? NEWS : unseen)
 
   let dialog = $state<HTMLDialogElement>()
   let title = $state<HTMLElement>()
@@ -11,16 +15,23 @@
     // Otherwise the focus goes to the button at the end, and the list opens there.
     title?.focus()
   })
+
+  function seeAll() {
+    all = true
+    // The link that had the focus is gone.
+    title?.focus()
+    dialog?.scrollTo(0, 0)
+  }
 </script>
 
 <dialog bind:this={dialog} onclose={close} aria-labelledby="news-title">
   <div class="stack">
     <h2 id="news-title" tabindex="-1" bind:this={title}>{t('What’s new')}</h2>
-    {#each NEWS as n (n.version)}
+    {#each shown as n (n.version)}
       <section>
         <h3>
           {n.version} <span class="date small muted">{n.date}</span>
-          {#if unseen.includes(n)}<span class="new">{t('New')}</span>{/if}
+          {#if all && unseen.includes(n)}<span class="new">{t('New')}</span>{/if}
         </h3>
         <ul>
           {#each n.items as item (item.en)}<li>{item[i18n.lang]}</li>{/each}
@@ -28,6 +39,7 @@
       </section>
     {/each}
     <div class="row end">
+      {#if !all}<button class="link" onclick={seeAll}>{t('See all')}</button>{/if}
       <button class="btn primary" onclick={() => dialog?.close()}>{t('Close')}</button>
     </div>
   </div>

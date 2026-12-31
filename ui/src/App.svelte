@@ -34,7 +34,8 @@
     if (app.ready && app.status && !app.status.configured) inWizard = true
   })
 
-  // Said once after an update, never to someone who is setting up.
+  // After an update, never to someone who is setting up. Opening or closing
+  // the notice marks this version as seen.
   let unseen = $state.raw<News[] | null>(null)
   let newsNotice = $state(false)
   $effect(() => {
@@ -42,13 +43,15 @@
     unseen = unseenNews(app.status.version, app.status.configured)
     newsNotice = unseen.length > 0
   })
-  $effect(() => {
-    if (newsNotice && !inWizard && app.status) markNewsSeen(app.status.version)
-  })
+
+  function closeNotice() {
+    newsNotice = false
+    if (app.status) markNewsSeen(app.status.version)
+  }
 
   function openNews() {
-    newsNotice = false
-    app.newsOpen = true
+    closeNotice()
+    app.newsOpen = 'unseen'
   }
 
   function finishWizard(view: View) {
@@ -147,7 +150,7 @@
         <div class="banner info" role="status">
           <span>{t('XkyHold-lx has something new.')}</span>
           <button class="btn" onclick={openNews}>{t('See what’s new')}</button>
-          <button class="link" onclick={() => (newsNotice = false)}>{t('Dismiss')}</button>
+          <button class="link" onclick={closeNotice}>{t('Dismiss')}</button>
         </div>
       {/if}
       {#if app.signinUrl}
@@ -198,7 +201,7 @@
   <Report close={() => (app.reporting = false)} />
 {/if}
 {#if app.newsOpen}
-  <WhatsNew unseen={unseen ?? []} close={() => (app.newsOpen = false)} />
+  <WhatsNew unseen={unseen ?? []} onlyUnseen={app.newsOpen === 'unseen'} close={() => (app.newsOpen = null)} />
 {/if}
 
 <style>

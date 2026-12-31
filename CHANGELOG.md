@@ -3,7 +3,8 @@
 ## Unreleased
 
 - "What's new", in Settings, lists what each version brought, in English and
-  Portuguese. After an update, XkyHold-lx says once that there is something new.
+  Portuguese. After an update, XkyHold-lx says that there is
+  something new, and shows only what you have not seen yet.
 - Dates are DD/MM/YYYY with a 24-hour clock in both languages.
 - With no internet connection, the words shown while something loads stop, and
   the window says why.

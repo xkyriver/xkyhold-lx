@@ -188,7 +188,7 @@
           <option value="dark">{t('Dark')}</option>
         </select>
       </Row>
-      <Row icon="star" label={t('What’s new')} open={() => (app.newsOpen = true)} />
+      <Row icon="star" label={t('What’s new')} open={() => (app.newsOpen = 'all')} />
       <Row
         icon="info"
         id="line-about"

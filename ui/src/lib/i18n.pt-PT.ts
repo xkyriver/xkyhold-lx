@@ -456,6 +456,7 @@ export const ptPT: Record<string, string> = {
   'New': 'Novo',
   'XkyHold-lx has something new.': 'O XkyHold-lx tem novidades.',
   'See what’s new': 'Ver novidades',
+  'See all': 'Ver todas',
   'The report is long, so it was copied. Paste it into the email.': 'O relatório é longo, por isso foi copiado. Cola-o no email.',
   '(Paste the report here.)': '(Cola o relatório aqui.)',
   'Privacy': 'Privacidade',

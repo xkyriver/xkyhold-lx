@@ -29,15 +29,20 @@ NEWS.forEach((n, i) => {
 if (version.endsWith('.0')) assert.equal(NEWS[0].version, version, 'news.ts has nothing about this version')
 
 // The notice.
-const news = ['1.10.0', '1.9.0', '1.0.17'].map((v) => ({ version: v, date: '01/01/2027', items: [] }))
+const news = ['1.10.0', '1.9.0', '1.8.0', '1.7.0'].map((v) => ({ version: v, date: '01/01/2027', items: [] }))
 const store = (kept = new Map()) => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) })
 const unseen = (running, configured, kept) => unseenNews(running, configured, news, kept).map((n) => n.version)
 const fresh = store()
 assert.deepEqual(unseen('1.10.0', false, fresh), [], 'someone new is told')
 assert.deepEqual(unseen('1.10.0', true, fresh), [], 'someone new is told once the backup is set up')
 const used = store()
-assert.deepEqual(unseen('1.10.0', true, used), ['1.10.0', '1.9.0'], 'someone who skipped versions is not told of all')
+assert.deepEqual(unseen('1.10.0', true, used), ['1.10.0'], 'someone with nothing kept is not told of this version only')
+assert.deepEqual(unseen('1.10.0', true, used), ['1.10.0'], 'the notice went away before it was opened or closed')
 markNewsSeen('1.10.0', used)
 assert.deepEqual(unseen('1.10.1', true, used), [], 'told again, or told of a fix')
+const skipped = store()
+markNewsSeen('1.8.2', skipped)
+assert.deepEqual(unseen('1.10.0', true, skipped), ['1.10.0', '1.9.0'], 'someone who skipped versions is not told of just those')
+assert.deepEqual(unseen('1.9.1', true, store()), [], 'someone with nothing kept is told of a fix')
 
 console.log(`news: ${NEWS.length} versions, in both languages and in the changelog`)
