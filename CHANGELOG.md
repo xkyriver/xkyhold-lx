@@ -1,24 +1,33 @@
 # Changelog
 
-## 1.0.17 — 2026-12-26
+## Unreleased
+
+- "What's new", in Settings, lists what each version brought, in English and
+  Portuguese. After an update, XkyHold-lx says once that there is something new.
+- Dates are DD/MM/YYYY with a 24-hour clock in both languages.
+- With no internet connection, the words shown while something loads stop, and
+  the window says why.
+- At the bottom of the window, only the name xkyriver has the color of the app.
+
+## 1.0.17 (2026-12-26)
 
 - The top of the window shows the first letter of your Google account instead
   of the whole address, or a disk for a folder. The address is one click away,
   and on Home, next to the backup. When you are signed out, "Sign in" shows
   next to the letter.
 
-## 1.0.16 — 2026-12-26
+## 1.0.16 (2026-12-26)
 
 - The bottom of the window has the same links in XkyHold, XkyHold-lx and
   XkyHold-wd: report a problem, privacy, terms and source code.
 
-## 1.0.15 — 2026-12-26
+## 1.0.15 (2026-12-26)
 
 - "Report a problem", in Settings and at the bottom of the window, prepares an
   email that you send yourself, in Gmail or another email app. Its technical details can be read first and left
   out, and never have names of files, your account or your password.
 
-## 1.0.14 — 2026-12-26
+## 1.0.14 (2026-12-26)
 
 - The top of the window always shows the Google account your backup is in, or
   its folder. Clicking the account lets you sign out or move to another one.
@@ -28,7 +37,7 @@
 - Signing in again with an account other than the one your backup is in says
   so, instead of the backup seeming to be gone.
 
-## 1.0.13 — 2026-12-26
+## 1.0.13 (2026-12-26)
 
 - The app is ready sooner with a backup in Google Drive, and Home shows how
   your files are at once, while the backup is still opening.
@@ -40,7 +49,7 @@
 - The notice of a new version lists what is new, also in the versions you
   skipped, and says how important it is and why.
 
-## 1.0.12 — 2026-12-26
+## 1.0.12 (2026-12-26)
 
 - Home answers first: how your files are, when the last backup was and the
   button for a new one. Where the backup is, automatic backups and the check
@@ -52,7 +61,7 @@
   selected, where they go and the Restore button stay in sight, however long
   the folder is; hidden files are one click away.
 
-## 1.0.11 — 2026-12-26
+## 1.0.11 (2026-12-26)
 
 - Settings is now one short list, with what each thing is set to. What to
   save, checking the backup, where it is, the password and updates have a page
@@ -65,13 +74,13 @@
 - A choice made while the window was reading its state could show the old
   value for some seconds, and the next choice could then undo it.
 
-## 1.0.10 — 2026-12-25
+## 1.0.10 (2026-12-25)
 
 - "Keep both" could restore two files under the same new name, so that one of
   them was lost: when an earlier "(restored)" copy was in the backup too, or
   with very long names. Each now gets its own.
 
-## 1.0.9 — 2026-12-24
+## 1.0.9 (2026-12-24)
 
 - With "Only some folders", a chosen folder that was deleted, moved or renamed
   was passed over without a word. The app now says which ones are missing,
@@ -107,19 +116,19 @@
   about damaged data every hour.
 - A full disk, a read-only place and damaged settings have their own messages.
 
-## 1.0.8 — 2026-12-24
+## 1.0.8 (2026-12-24)
 
 - With "Only some folders", a chosen folder that had been left out of the
   whole home folder before was not saved, without a word. It is saved now.
 - "What to save" no longer says "In the backup" for suggestions that the
   folders leave out, and shows what is left out inside a chosen folder.
 
-## 1.0.7 — 2026-12-24
+## 1.0.7 (2026-12-24)
 
 - Data that disappears from Google Drive while the app stays open is now
   noticed: the check reports it and the next backup sends it again.
 
-## 1.0.6 — 2026-12-24
+## 1.0.6 (2026-12-24)
 
 - "What to save" now has one rule: ticked goes into the backup, unticked
   stays out. The suggestions used to work the other way round. Your choices
@@ -131,7 +140,7 @@
 - Repairing a backup no longer forgets data that is also stored in a
   second place, as happens when two computers back up at the same time.
 
-## 1.0.5 — 2026-12-23
+## 1.0.5 (2026-12-23)
 
 - After a backup, once a month, XkyHold-lx checks that every part of the
   backup is there, and Home shows when it last did.
@@ -147,7 +156,7 @@
   found; an empty folder is no longer created in its place.
 - New suggestion: caches of other apps (Slack, VS Code, Discord…).
 
-## 1.0.4 — 2026-12-23
+## 1.0.4 (2026-12-23)
 
 - When some files could not be read, Home now shows which ones. The list
   stays on your computer.
@@ -156,7 +165,7 @@
 - A reminder that could not be shown is tried again the next hour, and no
   longer says "0 days ago".
 
-## 1.0.3 — 2026-11-26
+## 1.0.3 (2026-11-26)
 
 - New option: turn off the computer when the backup finishes. It applies to
   that backup only, works only if the backup goes well, and leaves a minute
@@ -164,7 +173,7 @@
 - The computer no longer goes to sleep during a backup, restore or check.
   Closing a laptop's lid still puts it to sleep.
 
-## 1.0.2 — 2026-11-15
+## 1.0.2 (2026-11-15)
 
 - XkyHold-lx now tells you when a new version is out: a notice on Home with
   Update, What's new and Not now, and an About card in Settings. It looks at
@@ -178,14 +187,14 @@
 
 Versions 1.0.0 and 1.0.1 do not look for updates: install 1.0.2 by hand once.
 
-## 1.0.1 — 2026-11-14
+## 1.0.1 (2026-11-14)
 
 - "Rust build folders" now leaves out a `target` folder only when a
   `Cargo.toml` sits next to it. Any other folder called `target`, such as a
   photo folder or a Maven build folder, is backed up. The size shown for the
   suggestion follows the same rule.
 
-## 1.0.0 — 2026-11-14
+## 1.0.0 (2026-11-14)
 
 First release of XkyHold-lx, the Linux app of [XkyHold](https://xkyhold.xkyriver.com):
 encrypted backup of your home folder to your own Google Drive or to a folder

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { formatBytes } from './lib/format'
   import { t } from './lib/i18n.svelte'
+  import { markNewsSeen, unseenNews } from './lib/news'
+  import type { News } from './lib/news'
   import { reminder } from './lib/reminder'
   import { api } from './lib/api'
   import { app, backupNow, cancelPowerOff, openPage, powerOffNow, signIn, start, stopJob } from './state/app.svelte'
@@ -13,6 +15,7 @@
   import Wizard from './ui/Wizard.svelte'
   import Loading from './ui/Loading.svelte'
   import UpdateNotice from './ui/UpdateNotice.svelte'
+  import WhatsNew from './ui/WhatsNew.svelte'
 
   const tabs: { id: View; label: string }[] = [
     // i18n-keys
@@ -30,6 +33,23 @@
   $effect(() => {
     if (app.ready && app.status && !app.status.configured) inWizard = true
   })
+
+  // Said once after an update, never to someone who is setting up.
+  let unseen = $state.raw<News[] | null>(null)
+  let newsNotice = $state(false)
+  $effect(() => {
+    if (unseen || !app.ready || !app.status) return
+    unseen = unseenNews(app.status.version, app.status.configured)
+    newsNotice = unseen.length > 0
+  })
+  $effect(() => {
+    if (newsNotice && !inWizard && app.status) markNewsSeen(app.status.version)
+  })
+
+  function openNews() {
+    newsNotice = false
+    app.newsOpen = true
+  }
 
   function finishWizard(view: View) {
     app.view = view
@@ -88,7 +108,7 @@
       {#if app.error}
         <div class="banner warn" role="alert"><span>{app.error}</span></div>
       {:else}
-        <Loading />
+        <Loading local />
       {/if}
     {:else if inWizard}
       <Wizard done={finishWizard} {switching} />
@@ -122,6 +142,13 @@
       {/if}
       {#if app.update && app.view === 'home'}
         <UpdateNotice />
+      {/if}
+      {#if newsNotice}
+        <div class="banner info" role="status">
+          <span>{t('XkyHold-lx has something new.')}</span>
+          <button class="btn" onclick={openNews}>{t('See what’s new')}</button>
+          <button class="link" onclick={() => (newsNotice = false)}>{t('Dismiss')}</button>
+        </div>
       {/if}
       {#if app.signinUrl}
         <div class="banner info" role="status">
@@ -169,6 +196,9 @@
 
 {#if app.reporting}
   <Report close={() => (app.reporting = false)} />
+{/if}
+{#if app.newsOpen}
+  <WhatsNew unseen={unseen ?? []} close={() => (app.newsOpen = false)} />
 {/if}
 
 <style>

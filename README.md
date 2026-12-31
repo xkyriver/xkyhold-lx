@@ -10,7 +10,7 @@ XkyHold-lx backs up everything inside `$HOME` — hidden files, `~/.config`,
 it to where it came from or to another folder. Backups are encrypted on your
 computer before they leave it; nobody else, Google included, can read them.
 
-**Status:** 1.0.0. Download the AppImage, `.deb` or `.rpm` from the
+**Download:** get the AppImage, `.deb` or `.rpm` from the
 [releases](https://github.com/xkyriver/xkyhold-lx/releases); how to install:
 <https://xkyhold.xkyriver.com/linux/>.
 
@@ -49,6 +49,18 @@ npm install
 npm run dev          # the window, with the UI hot-reloading
 cargo test           # engine tests
 ```
+
+## Versions
+
+One version, `major.minor.patch`: minor for something new, patch for fixes.
+Each has an entry in `CHANGELOG.md` (what waits for the next one is under
+"Unreleased") and notes in Portuguese in `packaging/notes/`. What people
+notice also goes in `ui/src/lib/news.ts`, in both languages: the app lists it
+in Settings and says once that there is something new. `npm run check` checks
+that they agree.
+
+What differs from the conventions of the XKYRIVER apps, and why, is in
+[docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## License
 

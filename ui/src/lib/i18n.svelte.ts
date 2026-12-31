@@ -35,14 +35,14 @@ export const t = (key: string, vars?: Record<string, string | number>): string =
 /** "1 file" or "3 files", in the current language. */
 export const fileCount = (n: number): string => (n === 1 ? t('1 file') : t('{files} files', { files: n.toLocaleString(i18n.lang) }))
 
-/** "Today, 09:12", "Yesterday, 18:40" or a full date. */
+/** "Today, 09:12", "Yesterday, 18:40" or "03/10/2026, 08:05", the same in both languages. */
 export function formatWhen(iso: string, now: Date = new Date(), lang: Lang = i18n.lang): string {
   const date = new Date(iso)
-  const time = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(date)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const time = `${two(date.getHours())}:${two(date.getMinutes())}`
   const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((dayStart(now) - dayStart(date)) / 86_400_000)
   if (days === 0) return translate(lang, 'Today, {time}', { time })
   if (days === 1) return translate(lang, 'Yesterday, {time}', { time })
-  const day = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(date)
-  return `${day}, ${time}`
+  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()}, ${time}`
 }

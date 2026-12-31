@@ -2,10 +2,15 @@
   // While something loads: a spinner, and words that turn if it takes a
   // while, so the window does not look frozen (as XkyNext does when it
   // syncs). A quick load only ever shows the first; screen readers hear
-  // that one alone. Never where files are being written or repaired.
+  // that one alone. Never where files are being written or repaired. With the
+  // backup in Google Drive and no connection, the words stop and say so.
   import { t } from '../lib/i18n.svelte'
+  import { app } from '../state/app.svelte'
 
-  let { label }: { label?: string } = $props()
+  let { label, local = false }: { label?: string; /** Nothing here needs the connection. */ local?: boolean } = $props()
+
+  let online = $state(navigator.onLine)
+  const stopped = $derived(!local && !online && app.status?.settings.backup?.kind !== 'local')
 
   const EVERY_MS = 1500
   const words = $derived([
@@ -13,7 +18,7 @@
     t('Opening the vault…'),
     t('Looking for the right key…'),
     t('Leafing through old backups…'),
-    t('Travelling in time…'),
+    t('Traveling in time…'),
     t('Dusting the archive…'),
     t('Reading the labels…'),
     t('Counting the boxes…'),
@@ -26,6 +31,8 @@
   let index = $state(0)
 
   $effect(() => {
+    index = 0
+    if (stopped) return
     const timer = setInterval(() => {
       // Any but the one showing.
       const pick = Math.floor(Math.random() * (words.length - 1))
@@ -35,13 +42,23 @@
   })
 </script>
 
-<p class="loading muted">
-  <span class="spin" aria-hidden="true"></span>
-  <span class="sr-only" role="status">{words[0]}</span>
-  {#key index}<span class="word" aria-hidden="true">{words[index]}</span>{/key}
-</p>
+<svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
+
+{#if stopped}
+  <p class="offline" role="status">{t('There is no internet connection. Check it to continue.')}</p>
+{:else}
+  <p class="loading muted">
+    <span class="spin" aria-hidden="true"></span>
+    <span class="sr-only" role="status">{words[0]}</span>
+    {#key index}<span class="word" aria-hidden="true">{words[index]}</span>{/key}
+  </p>
+{/if}
 
 <style>
+  .offline {
+    color: var(--warn);
+  }
+
   .loading {
     display: flex;
     align-items: center;
