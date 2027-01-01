@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "svelte-check --tsconfig ./tsconfig.json && node scripts/check-i18n.mjs && node scripts/check-news.mjs"
+    "check": "svelte-check --tsconfig ./tsconfig.json && node scripts/check-i18n.mjs && node scripts/check-news.mjs && node scripts/check-report.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.4"

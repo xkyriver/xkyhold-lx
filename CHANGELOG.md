@@ -13,6 +13,9 @@
 - Dates are DD/MM/YYYY with a 24-hour clock in both languages.
 - With no internet connection, the words shown while something loads stop, and
   the window says why.
+- "Open in Gmail", when reporting a problem, opens in the Google account of the
+  backup. With a backup on a disk, or signed out, Google asks which account to
+  use.
 - The technical details of a problem report say whether there is a connection.
 - At the bottom of the window, only the name xkyriver has the color of the app.
 

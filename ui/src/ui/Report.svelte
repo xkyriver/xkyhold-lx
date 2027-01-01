@@ -1,11 +1,14 @@
 <script lang="ts">
   import { api } from '../lib/api'
   import { i18n, t } from '../lib/i18n.svelte'
+  import { gmailLength, MAX_ADDRESS, SUPPORT } from '../lib/report'
   import { app, explain } from '../state/app.svelte'
 
-  const SUPPORT = 'support@xkyhold.xkyriver.com'
-
   let { close }: { close: () => void } = $props()
+
+  const subject = `XkyHold-lx ${app.status?.version ?? ''}: ${t('problem')}`
+  /** The one Gmail opens in, as in crates/app/src/report.rs; it is not in the report. */
+  const account = $derived(app.status?.settings.backup?.kind === 'local' ? null : (app.status?.settings.account ?? null))
 
   let dialog = $state<HTMLDialogElement>()
   let message = $state('')
@@ -16,9 +19,6 @@
 
   $effect(() => dialog?.showModal())
   void api.reportDetails(i18n.lang).then((d) => (technical = d.replace('\nRecent errors', `\nNetwork: ${navigator.onLine ? 'online' : 'offline'}\nRecent errors`)), () => {})
-
-  /** Gmail refuses addresses much longer than 6000; the rest of it is the subject and so on. */
-  const MAX_GMAIL_BODY = 5700
 
   async function copy(): Promise<boolean> {
     try {
@@ -34,14 +34,14 @@
   async function email(gmail: boolean) {
     said = ''
     let text = body
-    if (gmail && encodeURIComponent(body.replace(/\n/g, '\r\n')).length > MAX_GMAIL_BODY) {
+    if (gmail && gmailLength(account, subject, body) > MAX_ADDRESS) {
       // Too long to be handed over: it is pasted instead.
       if (!(await copy())) return
       said = t('The report is long, so it was copied. Paste it into the email.')
       text = t('(Paste the report here.)')
     }
     try {
-      await api.reportEmail(gmail, `XkyHold-lx ${app.status?.version ?? ''}: ${t('problem')}`, text)
+      await api.reportEmail(gmail, subject, text)
     } catch (err) {
       said = explain(err)
     }
