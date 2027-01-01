@@ -10,12 +10,9 @@ export const MAX_ADDRESS = 6000
 /** As `encode` there: these five are encoded too. */
 const encode = (text: string) => encodeURIComponent(text).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 
-/** In the Google account given; with none, Google asks which one to use. */
-export function gmailLength(account: string | null, subject: string, body: string): number {
-  const message = `view=cm&fs=1&to=${encode(SUPPORT)}&su=${encode(subject)}&body=${encode(body)}`
-  return account
-    ? `https://mail.google.com/mail/?authuser=${encode(account)}&${message}`.length
-    : `https://accounts.google.com/AccountChooser?service=mail&continue=${encode(`https://mail.google.com/mail/?${message}`)}`.length
+export function gmailLength(subject: string, body: string): number {
+  const message = `https://mail.google.com/mail/?view=cm&fs=1&to=${encode(SUPPORT)}&su=${encode(subject)}&body=${encode(body)}`
+  return `https://accounts.google.com/AccountChooser?service=mail&continue=${encode(message)}`.length
 }
 
 export const mailtoLength = (subject: string, body: string): number =>

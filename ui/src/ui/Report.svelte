@@ -7,8 +7,6 @@
   let { close }: { close: () => void } = $props()
 
   const subject = `XkyHold-lx ${app.status?.version ?? ''}: ${t('problem')}`
-  /** The one Gmail opens in, as in crates/app/src/report.rs; it is not in the report. */
-  const account = $derived(app.status?.settings.backup?.kind === 'local' ? null : (app.status?.settings.account ?? null))
 
   let dialog = $state<HTMLDialogElement>()
   let message = $state('')
@@ -34,7 +32,7 @@
   async function email(gmail: boolean) {
     said = ''
     let text = body
-    if (gmail && gmailLength(account, subject, body) > MAX_ADDRESS) {
+    if (gmail && gmailLength(subject, body) > MAX_ADDRESS) {
       // Too long to be handed over: it is pasted instead.
       if (!(await copy())) return
       said = t('The report is long, so it was copied. Paste it into the email.')

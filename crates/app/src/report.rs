@@ -197,38 +197,19 @@ fn mailto(subject: &str, body: &str) -> String {
     format!("mailto:{SUPPORT}?subject={}&body={}", encode(subject), encode(&body))
 }
 
-/// The Google account this computer is signed in to, if the backup uses one.
-fn google_account(settings: &Settings) -> Option<&str> {
-    match settings.backup {
-        Some(Target::Local { .. }) => None,
-        _ => settings.account.as_deref(),
-    }
-}
-
-/// The address of a new Gmail message with the report written, in `account`;
-/// with none, Google asks which one to use. Gmail alone would take the one
-/// signed in first. The window measures it too (`ui/src/lib/report.ts`).
-fn gmail(account: Option<&str>, subject: &str, body: &str) -> String {
+/// The address of a new Gmail message with the report written. Google first
+/// asks which account to use: Gmail alone would take the one signed in first.
+/// The window measures it too (`ui/src/lib/report.ts`).
+fn gmail(subject: &str, body: &str) -> String {
     let (to, subject, body) = (encode(SUPPORT), encode(subject), encode(body));
-    let message = format!("view=cm&fs=1&to={to}&su={subject}&body={body}");
-    match account {
-        Some(account) => format!("https://mail.google.com/mail/?authuser={}&{message}", encode(account)),
-        None => format!(
-            "https://accounts.google.com/AccountChooser?service=mail&continue={}",
-            encode(&format!("https://mail.google.com/mail/?{message}"))
-        ),
-    }
+    let message = format!("https://mail.google.com/mail/?view=cm&fs=1&to={to}&su={subject}&body={body}");
+    format!("https://accounts.google.com/AccountChooser?service=mail&continue={}", encode(&message))
 }
 
 /// Opens the report as a new message, in Gmail in the browser or in the
-/// person's mail program. They send it. Only Gmail is told the account: it
-/// is not in the report.
+/// person's mail program. They send it.
 pub fn open_email(in_gmail: bool, subject: &str, body: &str) -> Result<()> {
-    let url = if in_gmail {
-        gmail(Settings::load().ok().as_ref().and_then(google_account), subject, body)
-    } else {
-        mailto(subject, body)
-    };
+    let url = if in_gmail { gmail(subject, body) } else { mailto(subject, body) };
     host::command("xdg-open").arg(url).spawn().map(|_| ()).map_err(Error::from)
 }
 
@@ -284,25 +265,8 @@ and a second line: /home/ana/secret
             "mailto:support@xkyhold.xkyriver.com?subject=XkyHold-lx%201%3A%20a&body=N%C3%A3o%20%26%20sim%0D%0A%3Fcc%3Dx%40y.z"
         );
         assert_eq!(
-            gmail(Some("ana+x@example.com"), "a & b", "é\n&to=x"),
-            "https://mail.google.com/mail/?authuser=ana%2Bx%40example.com&view=cm&fs=1&to=support%40xkyhold.xkyriver.com&su=a%20%26%20b&body=%C3%A9%0A%26to%3Dx"
-        );
-        assert_eq!(
-            gmail(None, "a & b", "é\n&to=x"),
+            gmail("a & b", "é\n&to=x"),
             "https://accounts.google.com/AccountChooser?service=mail&continue=https%3A%2F%2Fmail.google.com%2Fmail%2F%3Fview%3Dcm%26fs%3D1%26to%3Dsupport%2540xkyhold.xkyriver.com%26su%3Da%2520%2526%2520b%26body%3D%25C3%25A9%250A%2526to%253Dx"
         );
-    }
-
-    #[test]
-    fn gmail_opens_in_the_account_of_the_backup() {
-        let mut s = Settings::default();
-        assert_eq!(google_account(&s), None);
-        s.signed_in("ana@example.com");
-        assert_eq!(google_account(&s), Some("ana@example.com"));
-        s.backup = Some(Target::Local { path: "/media/disk".into() });
-        assert_eq!(google_account(&s), None);
-        s.backup = None;
-        s.sign_out();
-        assert_eq!(google_account(&s), None);
     }
 }
