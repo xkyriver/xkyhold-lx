@@ -472,8 +472,8 @@ export async function restartAfterUpdate(): Promise<void> {
   await api.updateRestart().catch(fail)
 }
 
-/** "Privacy", "Terms" and "Source code", in the browser. */
-export async function openPage(page: 'privacy' | 'terms' | 'source'): Promise<void> {
+/** The links of About: in the browser, and the address in the mail program. */
+export async function openPage(page: 'privacy' | 'terms' | 'source' | 'mail' | 'apps'): Promise<void> {
   await api.openPage(page, i18n.lang === 'pt-PT').catch(fail)
 }
 

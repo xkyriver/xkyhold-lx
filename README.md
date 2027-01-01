@@ -65,3 +65,6 @@ What differs from the conventions of the XKYRIVER apps, and why, is in
 ## License
 
 AGPL-3.0-only. See `LICENSE`.
+
+The picture of xkyriver (`ui/public/xkyriver.webp`) is not covered by this
+license: all rights reserved.

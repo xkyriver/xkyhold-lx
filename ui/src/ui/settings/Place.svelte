@@ -24,9 +24,7 @@
 <div class="group">
   {#if target?.kind === 'drive'}
     <Row icon="cloud" label={t('Google Drive · {name}', { name: target.name })} value={s.account ?? t('Not signed in')} warn={!s.account}>
-      {#if s.account}
-        <button class="btn" onclick={() => run(api.signOut)} disabled={!!app.job}>{t('Sign out')}</button>
-      {:else}
+      {#if !s.account}
         <button class="btn primary" onclick={signIn}>{t('Continue with Google')}</button>
       {/if}
     </Row>

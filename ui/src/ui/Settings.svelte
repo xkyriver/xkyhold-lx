@@ -6,7 +6,7 @@
   import type { Settings } from '../lib/api'
   import { LANGUAGES, t } from '../lib/i18n.svelte'
   import { KEEP_CHOICES, REMINDER_CHOICES } from '../lib/reminder'
-  import { app, checkSummary, saveSettings } from '../state/app.svelte'
+  import { app, checkSummary, saveSettings, signOut } from '../state/app.svelte'
   import type { Page } from '../state/app.svelte'
   import Icon from './Icon.svelte'
   import Row from './Row.svelte'
@@ -26,7 +26,7 @@
     check: 'Check backup',
     place: 'Where your backup is',
     password: 'Password',
-    about: 'Version and updates',
+    about: 'About',
   }
   const AUTOMATIC: { id: Settings['automatic']; label: string }[] = [
     // i18n-keys
@@ -188,15 +188,26 @@
           <option value="dark">{t('Dark')}</option>
         </select>
       </Row>
+    </div>
+  </section>
+
+  <section class="stack tight">
+    <h2 class="group-title">{t('Help')}</h2>
+    <div class="group">
+      <Row icon="mail" label={t('Report a problem')} value={t('By email, and you see everything it has.')} open={() => (app.reporting = true)} />
       <Row icon="star" label={t('What’s new')} open={() => (app.newsOpen = 'all')} />
       <Row
         icon="info"
         id="line-about"
-        label={t('Version and updates')}
-        value={app.update ? t('Version {v} is available', { v: app.update.version }) : status.version}
+        label={t('About')}
+        value={app.update ? t('Version {v} is available', { v: app.update.version }) : t('Version {v}', { v: status.version })}
         open={() => (app.page = 'about')}
       />
-      <Row icon="mail" label={t('Report a problem')} value={t('By email, and you see everything it has.')} open={() => (app.reporting = true)} />
     </div>
   </section>
+
+  {#if target?.kind === 'drive' && s.account}
+    <!-- Last, and outside the groups, so that nobody has to look for it. -->
+    <button class="btn block" onclick={signOut} disabled={!!app.job || app.opening || status.running_here || app.signinUrl !== null}>{t('Sign out of Google')}</button>
+  {/if}
 {/if}

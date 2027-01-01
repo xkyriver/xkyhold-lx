@@ -59,7 +59,7 @@
           {/if}
           <button onclick={() => run(change)} disabled={working}>{t('Change account…')}</button>
           {#if connected}
-            <button onclick={() => run(signOut)} disabled={working}>{t('Sign out')}</button>
+            <button onclick={() => run(signOut)} disabled={working}>{t('Sign out of Google')}</button>
           {/if}
           {#if app.job || app.status?.running_here}<p class="small muted note">{t('You can change account when this finishes.')}</p>{/if}
         </div>

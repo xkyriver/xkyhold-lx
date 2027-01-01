@@ -5,8 +5,9 @@
   import type { News } from './lib/news'
   import { reminder } from './lib/reminder'
   import { api } from './lib/api'
-  import { app, backupNow, cancelPowerOff, openPage, powerOffNow, signIn, start, stopJob } from './state/app.svelte'
+  import { app, backupNow, cancelPowerOff, powerOffNow, signIn, start, stopJob } from './state/app.svelte'
   import type { View } from './state/app.svelte'
+  import AboutDialog from './ui/AboutDialog.svelte'
   import AccountMenu from './ui/AccountMenu.svelte'
   import Home from './ui/Home.svelte'
   import Report from './ui/Report.svelte'
@@ -29,6 +30,7 @@
   let inWizard = $state(false)
   /** The wizard is up to move to another Google account. */
   let switching = $state(false)
+  let aboutOpen = $state(false)
   void start()
   $effect(() => {
     if (app.ready && app.status && !app.status.configured) inWizard = true
@@ -185,18 +187,23 @@
     {/if}
   </main>
 
+  {#snippet signature()}XkyHold-lx v{app.status?.version ?? ''} by <span class="credit">xkyriver</span> on xion{/snippet}
   <footer class="footer">
-    <span>XkyHold-lx v{app.status?.version ?? ''} by <span class="credit">xkyriver</span> on xion</span>
-    <button class="link" onclick={() => (app.reporting = true)}>{t('Report a problem')}</button>
-    <button class="link" onclick={() => openPage('privacy')}>{t('Privacy')}</button>
-    <button class="link" onclick={() => openPage('terms')}>{t('Terms')}</button>
-    <button class="link" onclick={() => openPage('source')}>{t('Source code')}</button>
+    {#if app.ready && app.status && !inWizard}
+      <span>{@render signature()}</span>
+    {:else}
+      <!-- No Settings yet, so About opens from here. -->
+      <button class="link" onclick={() => (aboutOpen = true)}>{@render signature()}</button>
+    {/if}
     {#if app.job && app.view !== 'home' && app.job.kind === 'backup'}
       <span>{t('Backing up…')} {formatBytes(app.job.bytes)}</span>
     {/if}
   </footer>
 </div>
 
+{#if aboutOpen}
+  <AboutDialog close={() => (aboutOpen = false)} />
+{/if}
 {#if app.reporting}
   <Report close={() => (app.reporting = false)} />
 {/if}

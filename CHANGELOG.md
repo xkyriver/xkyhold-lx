@@ -5,6 +5,11 @@
 - "What's new", in Settings, lists what each version brought, in English and
   Portuguese. After an update, XkyHold-lx says that there is
   something new, and shows only what you have not seen yet.
+- "Sign out of Google" is at the bottom of Settings, in sight, when the backup
+  is in Google Drive. It is still in the account menu.
+- "About", in Settings, takes the place of "Version and updates". It also says
+  who makes the app, and has the links that were at the bottom of the window.
+  While setting up, the words at the bottom open it.
 - Dates are DD/MM/YYYY with a 24-hour clock in both languages.
 - With no internet connection, the words shown while something loads stop, and
   the window says why.

@@ -228,7 +228,6 @@ export const ptPT: Record<string, string> = {
   'XkyHold-lx {version} is available.': 'Está disponível o XkyHold-lx {version}.',
   'You can update when this finishes.': 'Podes atualizar quando isto terminar.',
   'Update': 'Atualizar',
-  'About': 'Acerca',
   'Tell me when a new version is available': 'Avisar quando houver uma versão nova',
   'Once a day, XkyHold-lx reads a public file on GitHub to see the latest version. Nothing about you or your backup is sent.': 'Uma vez por dia, o XkyHold-lx lê um ficheiro público no GitHub para saber qual é a versão mais recente. Não é enviado nada sobre ti nem sobre a tua cópia.',
   'Looking…': 'A procurar…',
@@ -363,7 +362,12 @@ export const ptPT: Record<string, string> = {
   'Not asked on this computer': 'Não é pedida neste computador',
   'Asked each time XkyHold-lx opens': 'Pedida sempre que o XkyHold-lx abre',
   'App': 'Aplicação',
-  'Version and updates': 'Versão e atualizações',
+  'Help': 'Ajuda',
+  'About': 'Sobre',
+  'Version {v}': 'Versão {v}',
+  'Published on {date}': 'Publicada a {date}',
+  'XkyHold-lx backs up your home folder, encrypted, to your own Google Drive or to a disk.':
+    'O XkyHold-lx guarda cópias da tua pasta pessoal, encriptadas, no teu Google Drive ou num disco.',
   'Version {v} is available': 'A versão {v} está disponível',
   '1 pattern': '1 padrão',
   '{n} patterns': '{n} padrões',
@@ -386,7 +390,7 @@ export const ptPT: Record<string, string> = {
   'Automatic backups need this.': 'As cópias automáticas precisam disto.',
   'Sign in': 'Iniciar sessão',
   'Not signed in': 'Sem sessão iniciada',
-  'Sign out': 'Terminar sessão',
+  'Sign out of Google': 'Terminar sessão da Google',
 
   // Home and Restore
   '{n} things need your attention': '{n} coisas precisam da tua atenção',
